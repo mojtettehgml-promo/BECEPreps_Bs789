@@ -9,7 +9,7 @@ const yearOf = (u) => (u && LEVELS.includes(u.year) ? u.year : u && LEVELS.inclu
 const allowedFor = (me) => (me.role === "admin" || yearOf(me.user) === "b9" ? LEVELS : [yearOf(me.user)]);
 const SESSION_MS = 7 * 24 * 3600 * 1000, ADMIN_SESSION_MS = 12 * 3600 * 1000;
 const DEFAULT_SETTINGS = { mockq: 30, mockt: 45 };
-const THEMES = ["sunny", "candy", "ocean", "jungle"];
+const THEMES = ["kente", "asante", "ewe", "sankofa", "sunny", "candy", "ocean", "jungle"];
 const clientIp = (req) => String(req.headers.get("cf-connecting-ip") || "x").slice(0, 60);
 
 const normQ = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9+\-*\/=<>^%]+/g, " ").trim().slice(0, 200);
@@ -83,6 +83,54 @@ function phoneKey(p) {
 }
 const validPhone = (p) => { const d = String(p ?? "").replace(/\D/g, ""); return d.length >= 9 && d.length <= 15; };
 
+
+// ---------------- learner progress: merge, stars, summary ----------------
+export const starsOf = (p) => { let n = 0; for (const r of Object.values((p && p.lessons) || {})) n += (r.read ? 2 : 0) + ((r.b && r.b.mcq) || 0) + ((r.b && r.b.fib) || 0) + ((r.b && r.b.st) || 0); for (const m of Object.values((p && p.mock) || {})) n += Math.floor((m.best || 0) / 2); return n; };
+const ymd = (t) => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const mx = (a, b) => Math.max(Number(a) || 0, Number(b) || 0);
+// Two devices (or an old tab) can both save progress. The server keeps the best of both instead of letting the last save wipe the other.
+export function mergeProg(old, inc) {
+  old = old && typeof old === "object" ? old : {}; inc = inc && typeof inc === "object" ? inc : {};
+  const out = { ...old, ...inc };
+  const L = {};
+  for (const id of new Set([...Object.keys(old.lessons || {}), ...Object.keys(inc.lessons || {})])) {
+    const o = (old.lessons || {})[id] || {}, i = (inc.lessons || {})[id] || {}, r = { ...o, ...i };
+    if (o.read || i.read) r.read = true;
+    if (o.b || i.b) r.b = { mcq: mx(o.b && o.b.mcq, i.b && i.b.mcq), fib: mx(o.b && o.b.fib, i.b && i.b.fib), st: mx(o.b && o.b.st, i.b && i.b.st) };
+    if (o.last || i.last) r.last = mx(o.last, i.last);
+    if (o.at || i.at) r.at = Math.min(...[o.at, i.at].filter(Boolean));
+    L[id] = r;
+  }
+  out.lessons = L;
+  const M = {};
+  for (const sid of new Set([...Object.keys(old.mock || {}), ...Object.keys(inc.mock || {})])) {
+    const o = (old.mock || {})[sid], i = (inc.mock || {})[sid]; M[sid] = !o ? i : !i ? o : { best: mx(o.best, i.best), n: (i.best || 0) >= (o.best || 0) ? i.n : o.n, at: mx(o.at, i.at) };
+  }
+  out.mock = M;
+  const D = {};
+  for (const k of new Set([...Object.keys(old.days || {}), ...Object.keys(inc.days || {})])) {
+    const o = (old.days || {})[k] || {}, i = (inc.days || {})[k] || {}; D[k] = { r: mx(o.r, i.r), q: mx(o.q, i.q), ok: mx(o.ok, i.ok), t: mx(o.t, i.t) };
+  }
+  const dk = Object.keys(D).sort(); while (dk.length > 120) delete D[dk.shift()];
+  out.days = D;
+  const seen = new Set(), H = [];
+  for (const h of [...(old.hist || []), ...(inc.hist || [])]) { const k = h.t + "|" + h.k + "|" + (h.id || "") ; if (!seen.has(k)) { seen.add(k); H.push(h); } }
+  H.sort((a, b) => a.t - b.t); out.hist = H.slice(-80);
+  const so = old.streak || {}, si = inc.streak || {};
+  out.streak = (si.d || "") > (so.d || "") ? si : (si.d || "") < (so.d || "") ? so : ((si.n || 0) >= (so.n || 0) ? si : so);
+  if (old.bank || inc.bank) out.bank = { ...(old.bank || {}), ...(inc.bank || {}), seen: { ...((old.bank || {}).seen || {}), ...((inc.bank || {}).seen || {}) } };
+  out.stars = starsOf(out);
+  return out;
+}
+export function progSummary(p, now = Date.now()) {
+  p = p || {};
+  const les = Object.values(p.lessons || {}), days = p.days || {};
+  const wk = new Set(); for (let k = 0; k < 7; k++) wk.add(new Date(now - k * 864e5).toISOString().slice(0, 10));
+  let act7 = 0, sec7 = 0, q7 = 0, ok7 = 0, r7 = 0, qAll = 0, okAll = 0, secAll = 0;
+  for (const [k, d] of Object.entries(days)) { qAll += d.q || 0; okAll += d.ok || 0; secAll += d.t || 0; if (wk.has(k)) { act7++; sec7 += d.t || 0; q7 += d.q || 0; ok7 += d.ok || 0; r7 += d.r || 0; } }
+  let last = 0; for (const r of les) last = Math.max(last, r.last || 0, r.at || 0); for (const h of p.hist || []) last = Math.max(last, h.t || 0);
+  return { readN: les.filter((r) => r.read).length, testsN: les.filter((r) => r.b && ((r.b.mcq || 0) + (r.b.fib || 0) + (r.b.st || 0)) > 0).length + Object.keys(p.mock || {}).length, act7, min7: Math.round(sec7 / 60), q7, ok7, r7, qAll, okAll, minAll: Math.round(secAll / 60), lastAct: last, mistakes: (p.mistakes || []).length };
+}
 
 // ---------------- lessons ----------------
 const QTYPES = ["mcq", "fib", "st"];
@@ -182,11 +230,15 @@ export function createHandler(getS, env = {}) {
       if ((await limited("regip:" + ip)) || (await limited("reg:all"))) return fail("Too many sign-ups right now. Please try again later.", 429);
       await bump("regip:" + ip, 6, 3600000); await bump("reg:all", 80, 3600000);
       if (!validPhone(phone)) return fail("Enter a valid phone number (9 to 15 digits).");
+      // one request only: a phone number and a device can each ask for an account once (the teacher can free them by deleting the request)
+      const dev = String(body.dev || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40), pk = phoneKey(phone);
+      if ((await get("regone:ph:" + pk)) || (dev.length >= 8 && (await get("regone:dv:" + dev)))) return fail("A sign-up request has already been sent from this phone number or device. Please wait for your teacher to approve it, or ask your teacher for help.", 409);
       if (username === adminName) return fail("That username is not available.");
       if (await get("user:" + username)) return fail("That username is already taken.");
-      const user = { username, phone, phoneKey: phoneKey(phone), pass: hashPw(password), pwEnc: encPw(password, env), pe: 0, status: "active", createdAt: Date.now(), lastLogin: Date.now(), theme: "sunny", fullName, level, year: level };
-      user.status = "pending";
+      const user = { username, phone, phoneKey: phoneKey(phone), pass: hashPw(password), pwEnc: encPw(password, env), pe: 0, status: "active", createdAt: Date.now(), lastLogin: Date.now(), theme: "kente", fullName, level, year: level };
+      user.status = "pending"; if (dev.length >= 8) user.dev = dev;
       await set("user:" + username, user);
+      await set("regone:ph:" + pk, { username, at: Date.now() }); if (dev.length >= 8) await set("regone:dv:" + dev, { username, at: Date.now() });
       return json({ ok: true, pending: true });
     }
 
@@ -206,7 +258,7 @@ export function createHandler(getS, env = {}) {
           t2.last = st; await set("admin2fa", t2);
         }
         await clearRl("login:" + username);
-        return json({ ok: true, token: await newSession(username, "admin"), role: "admin", username, theme: "sunny" });
+        return json({ ok: true, token: await newSession(username, "admin"), role: "admin", username, theme: "kente" });
       }
       const u = await get("user:" + username);
       if (!u || !checkPw(password, u.pass)) { await bump("login:" + username, 8, 15 * 60000); return fail("Incorrect username or password.", 401); }
@@ -214,8 +266,8 @@ export function createHandler(getS, env = {}) {
       if (u.status === "rejected") return fail("Your registration was not approved.", 403);
       if (u.status !== "active") return fail("This account has been deactivated. Contact the administrator.", 403);
       await clearRl("login:" + username);
-      u.lastLogin = Date.now(); if (!u.pwEnc) u.pwEnc = encPw(password, env); await set("user:" + username, u);
-      return json({ ok: true, token: await newSession(username, "user"), role: "user", username, theme: u.theme || "sunny", fullName: u.fullName || "" });
+      u.lastLogin = Date.now(); u.lastSeen = u.lastLogin; u.logins = (u.logins || 0) + 1; if (!u.pwEnc) u.pwEnc = encPw(password, env); await set("user:" + username, u);
+      return json({ ok: true, token: await newSession(username, "user"), role: "user", username, theme: u.theme || "kente", fullName: u.fullName || "" });
     }
 
     if (action === "requestReset") {
@@ -236,21 +288,27 @@ export function createHandler(getS, env = {}) {
     if (action === "logout") { await store.delete("session:" + sha(me.token)); return json({ ok: true }); }
 
     if (action === "me") {
+      if (me.role === "user" && Date.now() - (me.user.lastSeen || 0) > 180000) { me.user.lastSeen = Date.now(); await set("user:" + me.username, me.user); }
       const progress = me.role === "user" ? (await get("progress:" + me.username)) || {} : {};
       let pending = 0;
       if (me.role === "admin") { for (const { v: u } of await vals("user:")) if (u.status === "pending") pending++; }
       const t2 = me.role === "admin" ? await get("admin2fa") : null;
       let asgUnseen = 0;
       if (me.role === "user") { const { blobs } = await store.list({ prefix: "sub:" + me.username + ":" }); for (const b of blobs) { const m = await get(b.key); if (m && m.status === "marked" && !m.seen) asgUnseen++; } }
-      return json({ ok: true, username: me.username, role: me.role, fullName: me.user?.fullName || "", level: (me.role === "admin" ? (me.user?.level || "b7") : (allowedFor(me).includes(me.user?.level) ? me.user.level : yearOf(me.user))), year: me.role === "admin" ? "b9" : yearOf(me.user), theme: me.user?.theme || "sunny", progress, pe: me.user?.pe || 0, pending, asgUnseen, twoStep: !!(t2 && t2.enabled), vaultSet: !!vaultKey(env), settings: { ...DEFAULT_SETTINGS, ...((await get("settings")) || {}) } });
+      return json({ ok: true, username: me.username, role: me.role, fullName: me.user?.fullName || "", level: (me.role === "admin" ? (me.user?.level || "b7") : (allowedFor(me).includes(me.user?.level) ? me.user.level : yearOf(me.user))), year: me.role === "admin" ? "b9" : yearOf(me.user), theme: me.user?.theme || "kente", progress, pe: me.user?.pe || 0, pending, asgUnseen, twoStep: !!(t2 && t2.enabled), vaultSet: !!vaultKey(env), settings: { ...DEFAULT_SETTINGS, ...((await get("settings")) || {}) } });
     }
 
     if (action === "saveState" && me.role === "user") {
       if ((Number(body.pe) || 0) !== (me.user.pe || 0)) return json({ ok: true, stale: true, progress: {}, pe: me.user.pe || 0 });
       const p = body.progress && typeof body.progress === "object" ? body.progress : {};
       if (JSON.stringify(p).length > 300000) return fail("Progress too large.");
-      await set("progress:" + me.username, p);
-      if (THEMES.includes(body.theme) && body.theme !== me.user.theme) { me.user.theme = body.theme; await set("user:" + me.username, me.user); }
+      const merged = mergeProg(await get("progress:" + me.username), p);
+      if (JSON.stringify(merged).length > 300000) return fail("Progress too large.");
+      await set("progress:" + me.username, merged);
+      let dirty = false;
+      if (THEMES.includes(body.theme) && body.theme !== me.user.theme) { me.user.theme = body.theme; dirty = true; }
+      if (Date.now() - (me.user.lastSeen || 0) > 60000) { me.user.lastSeen = Date.now(); dirty = true; }
+      if (dirty) await set("user:" + me.username, me.user);
       return json({ ok: true });
     }
 
@@ -416,14 +474,20 @@ export function createHandler(getS, env = {}) {
       const users = [];
       for (const b of blobs) {
         const u = await get(b.key); if (!u) continue;
-        const p = (await get("progress:" + u.username)) || {};
+        const p = (await get("progress:" + u.username)) || {}, sm = progSummary(p);
         const dp = decPw(u.pwEnc, env); if (dp.legacy && vaultKey(env)) { u.pwEnc = encPw(dp.pw, env); await set(b.key, u); }
-        users.push({ username: u.username, fullName: u.fullName || "", phone: u.phone, pw: dp.pw, resetReq: u.resetReq || null, status: u.status, createdAt: u.createdAt, lastLogin: u.lastLogin, theme: u.theme, level: u.level || "b7", year: yearOf(u), stars: p.stars || 0, lessonsDone: Object.keys(p.lessons || {}).length, streak: (p.streak && p.streak.n) || 0 });
+        users.push({ username: u.username, fullName: u.fullName || "", phone: u.phone, pw: dp.pw, resetReq: u.resetReq || null, status: u.status, createdAt: u.createdAt, lastLogin: u.lastLogin, theme: u.theme, level: u.level || "b7", year: yearOf(u), stars: starsOf(p), lessonsDone: sm.readN, streak: (p.streak && p.streak.d && (p.streak.d >= ymd(Date.now() - 864e5)) ? p.streak.n : 0) || 0, lastSeen: u.lastSeen || u.lastLogin || 0, logins: u.logins || 0, sm });
       }
       users.sort((a, b) => b.createdAt - a.createdAt);
       return json({ ok: true, users, vaultSet: !!vaultKey(env), settings: { ...DEFAULT_SETTINGS, ...((await get("settings")) || {}) } });
     }
 
+    if (action === "adminLearnerDetail") {
+      const username = normUser(body.username), u = await get("user:" + username);
+      if (!u) return fail("User not found.", 404);
+      const p = (await get("progress:" + username)) || {};
+      return json({ ok: true, user: { username: u.username, fullName: u.fullName || "", phone: u.phone, level: u.level || "b7", year: yearOf(u), status: u.status, createdAt: u.createdAt, lastLogin: u.lastLogin || 0, lastSeen: u.lastSeen || u.lastLogin || 0, logins: u.logins || 0 }, progress: p, sm: progSummary(p), stars: starsOf(p) });
+    }
     if (action === "setStatus" || action === "deleteUser" || action === "adminResetPassword") {
       const username = normUser(body.username);
       const u = await get("user:" + username);
@@ -433,7 +497,7 @@ export function createHandler(getS, env = {}) {
         u.status = body.status; await set("user:" + username, u); return json({ ok: true });
       }
       if (action === "deleteUser") {
-        await store.delete("user:" + username); await store.delete("progress:" + username); await purgeSubs(username); return json({ ok: true });
+        await store.delete("user:" + username); await store.delete("progress:" + username); if (u.phoneKey) await store.delete("regone:ph:" + u.phoneKey); if (u.dev) await store.delete("regone:dv:" + u.dev); await purgeSubs(username); return json({ ok: true });
       }
       const np = String(body.newPassword || "");
       const pp2 = pwProblem(np, username, ""); if (pp2) return fail(pp2);

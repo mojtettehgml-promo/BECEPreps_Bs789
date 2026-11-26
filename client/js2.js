@@ -73,8 +73,8 @@ async function lessonTest(L){
   const before=starsTotal();document.querySelectorAll('.toast,.confetti').forEach(e=>e.remove());
   runQuiz({items,instant:true,onExit:()=>L.pages.length?openLesson(L.id,L.pages.length-1):backTo(L),onDone:res=>{
     const cnt=k=>({c:res.filter(r=>r.it.k===k&&r.ok).length,t:res.filter(r=>r.it.k===k).length}),m=cnt('mcq'),f=cnt('fib'),st=res.filter(r=>r.it.k==='st'),ss=st.reduce((a,r)=>a+r.s,0),stt=st.reduce((a,r)=>a+r.t,0);
-    const rc=rec(L.id),b=rc.b=rc.b||{};b.mcq=Math.max(b.mcq||0,m.c);b.fib=Math.max(b.fib||0,f.c);b.st=Math.max(b.st||0,ss);rc.read=true;rc.last=Date.now();
-    addMistakes(res);clearMistakes(res);touchStreak();queueSave();
+    const rc=rec(L.id),b=rc.b=rc.b||{};b.mcq=Math.max(b.mcq||0,m.c);b.fib=Math.max(b.fib||0,f.c);b.st=Math.max(b.st||0,ss);rc.read=true;rc.last=Date.now();if(!rc.at)rc.at=Date.now();
+    logRun(isT?'test':'check',L.subject,L.title,res,L.id);addMistakes(res);clearMistakes(res);touchStreak();queueSave();
     const got=m.c+f.c+ss,all=m.t+f.t+stt,pct=all?Math.round(100*got/all):0,gain=starsTotal()-before,idx=S.lessons.filter(l=>l.subject===L.subject&&lvlOf(l)===lvlOf(L)&&(l.topic||'')===(L.topic||'')),at=idx.findIndex(l=>l.id===L.id),nx=idx.slice(at+1).find(l=>l.kind!=='test'),tl=idx.find(l=>l.kind==='test');
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     app.innerHTML=`<header class="hero"><div class="wrap"><h1>${esc(L.emoji)} ${esc(L.title)}</h1><p class="lede">Test finished</p></div></header><main class="wrap"><div class="res"><div class="stars" aria-hidden="true">${starRow(pct)}</div><div class="big">${pct}%</div><p><b>${pct>=80?'Brilliant work!':pct>=50?'Good effort!':'Keep going, you can do it!'}</b>${gain>0?` You earned <b>${gain} new star${gain>1?'s':''}</b> ⭐`:''}</p>
@@ -89,7 +89,7 @@ async function mock(sid){
   if(!confirm(`Subject challenge: ${items.length} questions in ${S.settings.mockt} minutes. Ready?`))return;
   runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>subject(sid),onDone:res=>{
     const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),m=(P().mock=P().mock||{}),old=m[sid]||{},before=starsTotal();
-    m[sid]={best:Math.max(old.best||0,c),n,at:Date.now()};addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
+    m[sid]={best:Math.max(old.best||0,c),n,at:Date.now()};logRun('mock',sid,s.title+' challenge',res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>!x.ok);
     app.innerHTML=`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}"><div class="wrap"><h1>${s.mas} Challenge done!</h1></div></header><main class="wrap"><div class="res"><div class="stars">${starRow(pct)}</div><div class="big">${c}/${n}</div><p><b>${pct>=80?'Super Star!':pct>=50?'Good job!':'Practise a little more and try again.'}</b>${gain>0?` +${gain} ⭐`:''}</p><p class="hint">${res.length<n?`You answered ${res.length} of ${n}. `:''}Questions you missed were saved in <b>Fix my mistakes</b>.</p><div class="actions" style="justify-content:center"><button class="btn primary" id="a">Try another 🔁</button><button class="btn" id="b">Back</button></div></div>
@@ -107,7 +107,7 @@ async function examPractice(sid,paper){
   const items=shuffle(r.questions).slice(0,Math.max(5,S.settings.mockq)).map(q=>({k:q.t,q:q.t==='mcq'?shufMcq(q):q,lid:q.lid})),s=subj(sid);
   if(!confirm(`Exam practice: ${items.length} questions in ${S.settings.mockt} minutes. Ready?`))return;
   runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>subject(sid),onDone:res=>{
-    const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),before=starsTotal();addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
+    const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),before=starsTotal();logRun('exam',sid,s.title+' exam practice',res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>!x.ok);
     app.innerHTML=`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}"><div class="wrap"><h1>${s.mas} Exam practice done!</h1></div></header><main class="wrap"><div class="res"><div class="stars">${starRow(pct)}</div><div class="big">${c}/${n}</div><p><b>${pct>=80?'Super Star!':pct>=50?'Good job!':'Practise a little more and try again.'}</b>${gain>0?` +${gain} ⭐`:''}</p><p class="hint">Questions you missed were saved in <b>Fix my mistakes</b>.</p><div class="actions" style="justify-content:center"><button class="btn primary" id="a">Try another 🔁</button><button class="btn" id="b">Back</button></div></div>
@@ -142,7 +142,7 @@ async function bank(sid){
     res.forEach(x=>{const full=x.it.k==='st'?x.s>=x.t:x.ok;bankSeen()[qid(x.it.lid,x.it.q)]=full?1:0});
     const mq=res.filter(x=>x.it.k==='mcq'),sq=res.filter(x=>x.it.k==='st'),mc_=mq.filter(x=>x.ok).length,ss=sq.reduce((a,x)=>a+x.s,0),stt=sq.reduce((a,x)=>a+x.t,0);
     const got=mc_+ss,tot=mq.length+stt,pct=tot?Math.round(100*got/tot):0;
-    addMistakes(res);clearMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
+    logRun('bank',sid,subj(sid).title+' question bank',res);addMistakes(res);clearMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     const sn=bankSeen(),done=all.filter(q=>sn[qid(q.lid,q)]!==undefined).length,bp=Math.round(100*done/all.length);
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>x.it.k==='mcq'&&!x.ok);
@@ -197,7 +197,7 @@ async function asgOpen(a){
 /* ---- me ---- */
 function me(){
   window.scrollTo(0,0);stopSpeak();const n=starsTotal(),lv=levelOf(n);
-  app.innerHTML=`<header class="hero"><div class="wrap"><h1>${lv.L[2]} ${esc(S.fullName||S.username)}</h1><p class="lede">${lv.L[1]} · ⭐ ${n} stars · 🔥 ${streakNow()} day streak</p></div></header><main class="wrap"><div class="panel"><h3>My class</h3>${levelPills()}</div><div class="panel"><h3>Pick your colours</h3><div class="themes">${[['sunny','☀️','linear-gradient(135deg,#ffe3a3,#6d3fe0)'],['candy','🍬','linear-gradient(135deg,#fbd0ee,#b01e95)'],['ocean','🌊','linear-gradient(135deg,#b8e4ff,#0b6fc2)'],['jungle','🌴','linear-gradient(135deg,#c7efb5,#1f8a3b)']].map(([t,e,g])=>`<button class="th ${S.theme===t?'on':''}" data-th="${t}" style="background:${g}" aria-label="${t} theme">${e}</button>`).join('')}</div></div>
+  app.innerHTML=`<header class="hero"><div class="wrap"><h1>${lv.L[2]} ${esc(S.fullName||S.username)}</h1><p class="lede">${lv.L[1]} · ⭐ ${n} stars · 🔥 ${streakNow()} day streak</p></div></header><main class="wrap"><div class="panel"><h3>My class</h3>${levelPills()}</div><div class="panel"><h3>Pick your Kente colours</h3><div class="themes">${[['kente','🇬🇭','linear-gradient(135deg,#fcd116 0 34%,#ce1126 34% 67%,#006b3f 67%)'],['asante','👑','linear-gradient(135deg,#e9c46a,#7a1020)'],['ewe','🕊️','linear-gradient(135deg,#0b3d91,#00875a 62%,#fcd116)'],['sankofa','🔥','linear-gradient(135deg,#b3122a,#2b1d12)']].map(([t,e,g])=>`<button class="th ${S.theme===t?'on':''}" data-th="${t}" style="background:${g}" aria-label="${t} theme">${e}</button>`).join('')}</div></div>
   <div class="panel"><h3>Sounds</h3><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="snd" style="width:auto" ${S.sound?'checked':''}> Play happy sounds when I answer</label></div>
   <div class="panel"><h3>Badges</h3><div class="chips">${LEVELS.map(l=>`<span class="cchip ${n>=l[0]?'ok':''}">${l[2]} ${l[1]} · ${l[0]}⭐</span>`).join('')}</div></div>
   <div class="actions"><button class="btn danger" id="so">Sign out</button></div><p class="hint">${APP_NAME} ${APP_VERSION}</p></main>${nav('me')}`;wireNav();wireLevel(me);

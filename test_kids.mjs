@@ -1,4 +1,4 @@
-import { createHandler, cleanQuestion, cleanLesson } from "./src/core.mjs";
+import { createHandler, cleanQuestion, cleanLesson, starsOf } from "./src/core.mjs";
 const mem = new Map();
 const store = { async get(k) { return mem.has(k) ? JSON.parse(mem.get(k)) : null }, async setJSON(k, v) { mem.set(k, JSON.stringify(v)) }, async delete(k) { mem.delete(k) }, async list({ prefix }) { return { blobs: [...mem.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) } } };
 const h = createHandler(() => store, { ADMIN_USERNAME: "Boss", ADMIN_PASSWORD: "S3cret!x", PASSWORD_VAULT_KEY: "vk" });
@@ -9,11 +9,11 @@ const jpeg = "data:image/jpeg;base64,/9j/4AAQ";
 
 // sign-up
 let r = await call({ action: "register", username: "ama", password: "Strong#pass1", phone: "0241234567" }); ok(!r.ok, "full name is required");
-r = await call({ action: "register", username: "ama", password: "Strong#pass1", phone: "0241234567", fullName: "Ama Mensah", level: "b8" }); ok(r.ok && r.pending, "learner registers (pending)");
+r = await call({ action: "register", username: "ama", password: "Strong#pass1", phone: "0241234567", fullName: "Ama Mensah", level: "b9" }); ok(r.ok && r.pending, "learner registers (pending)");
 r = await call({ action: "login", username: "ama", password: "Strong#pass1" }); ok(r.s === 403, "pending learner cannot sign in");
 const adm = (await call({ action: "login", username: "boss", password: "S3cret!x" })).token; ok(!!adm, "admin signs in");
 r = await call({ action: "approveAll" }, adm); ok(r.approved === 1, "approve all");
-r = await call({ action: "login", username: "ama", password: "Strong#pass1" }); ok(r.ok && r.theme === "sunny" && r.fullName === "Ama Mensah", "learner signs in with kid theme");
+r = await call({ action: "login", username: "ama", password: "Strong#pass1" }); ok(r.ok && r.theme === "kente" && r.fullName === "Ama Mensah", "learner signs in with kid theme");
 const tok = r.token;
 r = await call({ action: "listUsers" }, adm); ok(r.users[0].pw === "Strong#pass1" && !("rank" in r.users[0]), "admin sees vault password, no ranks");
 
@@ -25,7 +25,7 @@ const L1 = { subject: "sci", title: "Living Things", emoji: "🌱", order: 1, pa
 r = await call({ action: "lessonSave", ...L1 }, tok); ok(r.s === 403, "learner cannot save lessons");
 r = await call({ action: "lessonSave", ...L1, subject: "history" }, adm); ok(!r.ok, "unknown subject refused");
 r = await call({ action: "lessonSave", ...L1, pages: [] }, adm); ok(!r.ok, "needs a reading page");
-r = await call({ action: "lessonSave", ...L1, kind: "test", pages: [], status: "published", questions: [] }, adm); ok(!r.ok, "a test cannot be published without questions");
+r = await call({ action: "lessonSave", ...L1, kind: "test", pages: [], status: "published", questions: [] }, adm); ok(r.ok, "a lesson can be published before its questions are uploaded"); await call({ action: "lessonDelete", id: r.id }, adm);
 r = await call({ action: "lessonSave", ...L1, questions: [{ t: "mcq", q: "x", o: ["a", "a"], c: 0 }] }, adm); ok(!r.ok, "duplicate options refused");
 r = await call({ action: "lessonSave", ...L1, questions: [{ t: "fib", q: "no blank", a: "x" }] }, adm); ok(!r.ok, "fill-in needs exactly one blank");
 r = await call({ action: "lessonSave", ...L1, questions: [{ t: "tf", q: "True?", a: "t" }] }, adm); ok(!r.ok, "true/false type is not accepted");
@@ -37,15 +37,32 @@ r = await call({ action: "lessonList" }, adm); ok(r.lessons.length === 1 && r.le
 r = await call({ action: "lessonStatus", id, status: "published" }, adm); ok(r.ok, "publish");
 r = await call({ action: "lessonList" }, tok); ok(r.lessons.length === 1 && r.lessons[0].title === "Living Things", "learner sees the published lesson");
 r = await call({ action: "lessonGet", id }, tok); ok(r.ok && r.lesson.pages.length === 2 && r.lesson.questions[2].parts.length === 2, "learner opens it with pages and questions");
-r = await call({ action: "subjectQs", subject: "sci" }, tok); ok(r.questions.length === 2 && r.questions.every((q) => q.t !== "st" && q.lid === id), "subject pool has MCQ and fill-in only");
+r = await call({ action: "subjectQs", subject: "sci", level: "b7" }, tok); ok(r.questions.length === 2 && r.questions.every((q) => q.t !== "st" && q.lid === id), "subject pool has MCQ and fill-in only");
 r = await call({ action: "subjectQs", subject: "math" }, tok); ok(r.ok && r.questions.length === 0, "empty subject is empty");
 r = await call({ action: "lessonSave", id, ...L1, title: "Living Things 2", status: "published" }, adm); ok(r.ok && r.id === id, "edit keeps the id");
 r = await call({ action: "lessonList" }, tok); ok(r.lessons[0].title === "Living Things 2", "index updated");
 ok(cleanQuestion({ t: "mcq", q: "x", o: ["a", "b"], c: 5 }).error, "bad correct index refused");
 
+// v1.10.0: one sign-up request per phone number and per device
+r = await call({ action: "register", username: "ama2", password: "Strong#pass7", phone: "0241234567", fullName: "Ama Again", level: "b9" }); ok(!r.ok && /already been sent/.test(r.error), "same phone cannot request twice");
+r = await call({ action: "register", username: "yaw1", password: "Strong#pass8", phone: "0551110001", fullName: "Yaw One", level: "b7", dev: "devAAAAAAAA1" }); ok(r.ok && r.pending, "first request from a device works");
+r = await call({ action: "register", username: "yaw2", password: "Strong#pass9", phone: "0551110002", fullName: "Yaw Two", level: "b7", dev: "devAAAAAAAA1" }); ok(!r.ok && /already been sent/.test(r.error), "same device cannot request twice");
+await call({ action: "deleteUser", username: "yaw1" }, adm);
+r = await call({ action: "register", username: "yaw2", password: "Strong#pass9", phone: "0551110002", fullName: "Yaw Two", level: "b7", dev: "devAAAAAAAA1" }); ok(r.ok, "deleting the request frees the phone and device");
+await call({ action: "deleteUser", username: "yaw2" }, adm);
 // progress
-r = await call({ action: "saveState", progress: { stars: 7, lessons: { [id]: { best: 3 } } }, theme: "candy", pe: 0 }, tok); ok(r.ok, "progress saved");
+r = await call({ action: "saveState", progress: { stars: 7, lessons: { [id]: { read: true, b: { mcq: 5 } } } }, theme: "candy", pe: 0 }, tok); ok(r.ok, "progress saved");
 r = await call({ action: "me" }, tok); ok(r.progress.stars === 7 && r.theme === "candy" && r.settings.mockq === 30, "progress, theme and settings come back");
+// v1.10.0: activity log, last seen, merge of two devices
+const day = new Date().toISOString().slice(0, 10);
+r = await call({ action: "saveState", progress: { lessons: { [id]: { read: true, b: { mcq: 2 } }, other: { read: true } }, days: { [day]: { r: 2, q: 10, ok: 7, t: 600 } }, hist: [{ t: 5, k: "read", id: "x", title: "T" }] }, theme: "candy", pe: 0 }, tok);
+r = await call({ action: "saveState", progress: { lessons: { [id]: { read: true, b: { mcq: 1, fib: 3 } } }, days: { [day]: { r: 1, q: 12, ok: 8, t: 300 } }, hist: [{ t: 9, k: "check", id: "y", title: "U", n: 5, c: 4 }] }, theme: "candy", pe: 0 }, tok);
+r = await call({ action: "me" }, tok); ok(r.progress.lessons[id].b.mcq === 5 && r.progress.lessons[id].b.fib === 3 && r.progress.lessons.other.read, "a second device does not wipe the first device's work");
+ok(r.progress.days[day].q === 12 && r.progress.days[day].t === 600 && r.progress.hist.length === 2, "daily activity and history are kept");
+r = await call({ action: "listUsers" }, adm); const am = r.users.find((u) => u.username === "ama");
+ok(am && am.lastSeen > 0 && am.logins >= 1 && am.sm.readN === 2 && am.sm.qAll === 12 && am.sm.okAll === 8 && am.sm.min7 === 10, "learner list shows last seen, sign-ins and activity totals");
+r = await call({ action: "adminLearnerDetail", username: "ama" }, adm); ok(r.ok && r.progress.hist.length === 2 && r.user.logins >= 1 && r.stars === starsOf(r.progress), "admin can open one learner's progress");
+r = await call({ action: "adminLearnerDetail", username: "ama" }, tok); ok(!r.ok, "a learner cannot open progress details");
 r = await call({ action: "saveState", progress: {}, theme: "savannah", pe: 0 }, tok); r = await call({ action: "me" }, tok); ok(r.theme === "candy", "unknown theme ignored");
 r = await call({ action: "adminResetProgress", username: "ama" }, adm); r = await call({ action: "saveState", progress: { stars: 99 }, pe: 0 }, tok); ok(r.stale, "stale device cannot overwrite a reset");
 
@@ -95,3 +112,24 @@ r = await call({ action: "importLessons", lessons: backup }, adm); r = await cal
 r = await call({ action: "deleteUser", username: "ama" }, adm); r = await call({ action: "asgSubs", aid }, adm); ok(r.subs.length === 0, "deleting a learner removes their work");
 r = await call({ action: "login", username: "ama", password: "Strong#pass1" }); ok(r.s === 401, "deleted learner cannot sign in");
 r = await call({ action: "content" }, adm); ok(r.s === 404, "promotion endpoints are gone");
+
+// v1.5.0: JHS years and exam papers
+await call({ action: "register", username: "esi", password: "Strong#pass3", phone: "0241234569", fullName: "Esi B", level: "b9" }); await call({ action: "approveAll" }, adm);
+const tok9 = (await call({ action: "login", username: "esi", password: "Strong#pass3" })).token;
+r = await call({ action: "register", username: "kofi", password: "Strong#pass2", phone: "0241234568", fullName: "Kofi A", level: "b7" }); ok(r.ok, "JHS 1 learner registers");
+await call({ action: "approveAll" }, adm);
+r = await call({ action: "login", username: "kofi", password: "Strong#pass2" }); const k1 = r.token; r = await call({ action: "me" }, k1); ok(r.ok && r.year === "b7" && r.level === "b7", "JHS 1 account carries its year");
+await call({ action: "lessonSave", subject: "sci", level: "b7", topic: "1.1 A", title: "Year one", pages: [{ title: "a", body: "b" }], status: "published" }, adm);
+r = await call({ action: "lessonSave", subject: "sci", level: "b8", topic: "1.1 A", title: "Year two", pages: [{ title: "a", body: "b" }], status: "published" }, adm); const y2 = r.id;
+r = await call({ action: "lessonList" }, k1); ok(r.lessons.length >= 1 && r.lessons.every((l) => l.level === "b7") && r.lessons.some((l) => l.title === "Year one"), "JHS 1 sees only JHS 1 lessons");
+r = await call({ action: "lessonGet", id: y2 }, k1); ok(r.s === 404, "JHS 1 cannot open a JHS 2 lesson");
+r = await call({ action: "setLevel", level: "b8" }, k1); ok(!r.ok, "JHS 1 cannot switch to JHS 2");
+const ex = [{ t: "mcq", q: "Pick one", o: ["a", "b", "c", "d"], c: 2 }];
+r = await call({ action: "questionsAdd", exam: true, level: "b8", subject: "sci", topic: "2024 Mock 1", questions: ex }, adm); ok(r.ok && r.added === 1, "exam questions filed for JHS 2");
+r = await call({ action: "examList" }, k1); ok(r.ok && r.papers.length === 0, "JHS 1 sees no JHS 2 papers");
+r = await call({ action: "lessonList" }, tok9); ok(!r.lessons.some((l) => l.kind === "exam"), "exam papers are not in the lesson list");
+r = await call({ action: "examList" }, tok9); ok(r.papers.length === 1 && r.papers[0].level === "b8", "JHS 3 learner sees the JHS 2 paper");
+r = await call({ action: "examQs", subject: "sci", level: "b8" }, tok9); ok(r.ok && r.questions.length === 1, "JHS 3 learner gets exam questions");
+r = await call({ action: "examQs", subject: "sci", level: "b8" }, k1); ok(!r.ok || r.questions.length === 0, "JHS 1 cannot fetch JHS 2 exam questions");
+r = await call({ action: "userSetYear", username: "kofi", year: "b8" }, adm); ok(r.ok, "admin moves a learner up a year");
+r = await call({ action: "examList" }, k1); ok(r.papers.length === 1, "moved learner now sees JHS 2 papers");

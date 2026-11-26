@@ -1,4 +1,4 @@
-const APP_VERSION='v1.9.0',APP_NAME='BECE Prep Zone';
+const APP_VERSION='v1.10.0',APP_NAME='BECE Prep Zone';
 const LIBS={mammoth:['/vendor/mammoth.browser.min.js'],pdf:['/vendor/pdf.min.js'],worker:['/vendor/pdf.worker.min.js']};
 const DECO={sci:['⚗️','🧪','🔭','⚛️','🧬','🌱','💡','🔬'],math:['➕','➗','✖️','📐','🔢','📏','🧮','⭐'],ga:['🥁','🎶','📖','✍️','🌍','🎵','🪘','⭐'],comp:['💻','🖱️','⌨️','🤖','💡','📡','🧩','⭐'],home:['⭐','🚀','🌈','📚','🎈','✨','🧠','🏆']};
 const deco=(k,soft)=>`<div class="deco${soft?' soft':''}" aria-hidden="true">${(DECO[k]||DECO.home).map(e=>`<i>${e}</i>`).join('')}</div>`;
@@ -8,8 +8,11 @@ const subj=id=>SUBJ.find(s=>s.id===id)||SUBJ[0];
 const $=s=>document.querySelector(s),app=document.getElementById('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
-const S={level:lsGet('bpz_lv')||'b7',token:lsGet('bpz_t')||'',role:'',username:'',fullName:'',theme:lsGet('bpz_th')||'sunny',progress:{},pe:0,settings:{mockq:30,mockt:45},asgUnseen:0,pending:0,lessons:[],sound:lsGet('bpz_snd')!=='0',listen:true};
-function setTheme(t){S.theme=t;document.documentElement.dataset.theme=t;lsSet('bpz_th',t)}setTheme(S.theme);
+const S={level:lsGet('bpz_lv')||'b7',token:lsGet('bpz_t')||'',role:'',username:'',fullName:'',theme:lsGet('bpz_th')||'kente',progress:{},pe:0,settings:{mockq:30,mockt:45},asgUnseen:0,pending:0,lessons:[],sound:lsGet('bpz_snd')!=='0',listen:true};
+const OLDTH={sunny:'kente',candy:'sankofa',ocean:'ewe',jungle:'asante'},normTh=t=>OLDTH[t]||(['kente','asante','ewe','sankofa'].includes(t)?t:'kente');
+const devId=()=>{let d=lsGet('bpz_dev');if(!d){d=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');lsSet('bpz_dev',d)}return d};
+const logoB=(c)=>`<span class="logob ${c||''}"><img src="/logo.webp" alt="BECE Prep Zone logo" decoding="async"></span>`;
+function setTheme(t){t=normTh(t);S.theme=t;document.documentElement.dataset.theme=t;lsSet('bpz_th',t)}setTheme(S.theme);
 async function api(action,body={}){
   try{const r=await fetch('/api',{method:'POST',headers:{'content-type':'application/json',...(S.token?{authorization:'Bearer '+S.token}:{})},body:JSON.stringify({action,...body})});
     const j=await r.json().catch(()=>({ok:false,error:'The server sent something unexpected. Please try again.'}));
@@ -56,9 +59,17 @@ const streakNow=()=>{const s=P().streak||{};return s.n&&(s.d===dayKey()||s.d===y
 function starsTotal(){let n=0;for(const r of Object.values(P().lessons||{}))n+=(r.read?2:0)+((r.b&&r.b.mcq)||0)+((r.b&&r.b.fib)||0)+((r.b&&r.b.st)||0);for(const m of Object.values(P().mock||{}))n+=Math.floor((m.best||0)/2);return n}
 const LEVELS=[[0,'Explorer','🌱'],[40,'Learner','📘'],[120,'Scholar','🎓'],[300,'Champion','🏆'],[600,'Super Star','🌟']];
 function levelOf(n){let i=0;LEVELS.forEach((L,k)=>{if(n>=L[0])i=k});const L=LEVELS[i],nx=LEVELS[i+1]||null;return{L,nx,pct:nx?Math.round(100*(n-L[0])/(nx[0]-L[0])):100}}
+/* ---- activity log (v1.10.0): what each learner did, per day, so the teacher can see real progress ---- */
+const day_=()=>{const d=(P().days=P().days||{}),k=dayKey();return d[k]=d[k]||{r:0,q:0,ok:0,t:0}};
+function logAct(kind,o){if(S.role!=='user'||!S.progress)return;const p=P(),h=(p.hist=p.hist||[]);h.push(Object.assign({t:Date.now(),k:kind},o));while(h.length>60)h.shift();const d=day_();if(kind==='read')d.r++;else{d.q+=o.n||0;d.ok+=o.c||0}const ks=Object.keys(p.days).sort();while(ks.length>90)delete p.days[ks.shift()]}
+const LOGGED=new Set();
+function logRun(kind,sid,title,res,id){const n=res.length,c=res.filter(x=>x.it.k==='st'?(x.t?x.s>=x.t*.5:x.ok):x.ok).length;logAct(kind,{id:id||'',sid:sid||'',title:String(title||'').slice(0,70),n,c})}
+let lastTouch=Date.now(),tickN=0;['pointerdown','keydown','scroll','touchstart'].forEach(e=>addEventListener(e,()=>{lastTouch=Date.now()},{passive:true,capture:true}));
+setInterval(()=>{if(S.role==='user'&&S.progress&&document.visibilityState==='visible'&&Date.now()-lastTouch<60000){day_().t+=15;if(++tickN%8===0)queueSave()}},15000);
 let saveT=null;function queueSave(){if(S.role!=='user')return;P().stars=starsTotal();clearTimeout(saveT);saveT=setTimeout(saveNow,1200)}
 async function saveNow(){if(S.role!=='user'||!S.token)return;clearTimeout(saveT);const r=await api('saveState',{progress:P(),theme:S.theme,pe:S.pe});if(r&&r.stale){S.progress={};S.pe=r.pe||0;toast('Your teacher reset your progress. Fresh start!')}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
+addEventListener('pagehide',()=>{if(S.role!=='user'||!S.token)return;try{P().stars=starsTotal();fetch('/api',{method:'POST',keepalive:true,headers:{'content-type':'application/json',authorization:'Bearer '+S.token},body:JSON.stringify({action:'saveState',progress:P(),theme:S.theme,pe:S.pe})})}catch(e){}});
 function confetti(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const box=document.createElement('div');box.className='confetti';box.setAttribute('aria-hidden','true');const E=['🎉','⭐','✨','🌟','🎊','🏅'];
   for(let i=0;i<26;i++){const s=document.createElement('span');s.textContent=E[i%E.length];s.style.left=(Math.random()*100)+'vw';s.style.animationDelay=(Math.random()*.8)+'s';s.style.fontSize=(18+Math.random()*18)+'px';box.appendChild(s)}
   document.body.appendChild(box);setTimeout(()=>box.remove(),3600)}
@@ -85,7 +96,7 @@ function signOutLocal(){stopSpeak();S.token='';S.role='';S.progress={};lsSet('bp
 function showAuth(note){
   S.token='';document.body.style.paddingBottom='0';let tab='in',need=false;
   const paint=(msg,cls)=>{
-    app.innerHTML=`<div class="auth"><div class="authbox"><div class="authhead"><div class="mascot" aria-hidden="true">🦉</div><h1>${APP_NAME}</h1><p class="hint">Learn, play and get ready for BECE!</p></div>
+    app.innerHTML=`<div class="auth"><div class="authbox"><div class="authhead">${logoB("xl")}<h1>${APP_NAME}</h1><p class="hint">Learn, play and get ready for BECE!</p></div>
     <div class="panel"><div class="tabs" role="tablist"><button class="${tab==='in'?'on':''}" data-t="in">Sign in</button><button class="${tab==='up'?'on':''}" data-t="up">New learner</button></div>
     ${note?`<div class="msg err">${esc(note)}</div>`:''}
     ${tab==='in'?`<form id="f"><label class="f">Username<input id="u" autocomplete="username" autocapitalize="none" required></label><label class="f">Password<input id="p" type="password" autocomplete="current-password" required></label>${need?'<label class="f">6-digit code (administrator)<input id="c" inputmode="numeric" autocomplete="one-time-code"></label>':''}<div class="actions"><button class="btn primary big" style="width:100%">Let's go! 🚀</button></div><p class="hint" style="text-align:center"><button type="button" class="link" id="fg">Forgot my password</button></p></form>`
@@ -98,15 +109,15 @@ function showAuth(note){
         if(r.needCode){need=true;return paint(r.error,'err')}
         if(!r.ok){b.disabled=false;return paint(r.error,'err')}
         S.token=r.token;lsSet('bpz_t',r.token);return boot()}
-      const r=await api('register',{fullName:$('#n').value,username:$('#u').value,phone:$('#ph').value,level:$('#lv').value,password:$('#p').value});
+      const r=await api('register',{dev:devId(),fullName:$('#n').value,username:$('#u').value,phone:$('#ph').value,level:$('#lv').value,password:$('#p').value});
       if(!r.ok){b.disabled=false;return paint(r.error,'err')}
-      tab='in';paint('Done! Your teacher will approve your account soon. Then you can sign in.','okm')}};
+      tab='in';paint('Done! Your request has been sent. Only one request is allowed, so please do not send another. Your teacher will approve your account, then you can sign in.','okm')}};
   paint()}
 async function boot(){
   if(!S.token)return showAuth();
   const r=await api('me');if(!r.ok){if(!S.token)return;return showAuth(r.error)}
   if(r.level){S.level=r.level;lsSet('bpz_lv',r.level)}S.year=r.year||r.level||'b7';Object.assign(S,{role:r.role,username:r.username,fullName:r.fullName,progress:r.progress||{},pe:r.pe||0,settings:r.settings,asgUnseen:r.asgUnseen||0,pending:r.pending||0,twoStep:r.twoStep,vaultSet:r.vaultSet});
-  if(r.role==='user')setTheme(r.theme||'sunny');else setTheme('sunny');
+  if(r.role==='user')setTheme(r.theme||'kente');else setTheme('kente');
   if(S.role==='admin')return adminHome();
   touchStreak();queueSave();home()}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.sotop')&&confirm('Sign out now?'))signOut()});
@@ -129,7 +140,7 @@ async function home(){
   document.body.classList.add('bgfun');
   const n=starsTotal(),lv=levelOf(n),sk=streakNow(),mis=(P().mistakes||[]).length;
   let nextL=null;for(const sj of SUBJ){const tp=topicsOf(sj.id);for(const t of tp){const f=t.learn.find(l=>!doneL(l));if(f){nextL=f;break}}if(nextL)break}
-  app.innerHTML=`<header class="hero">${deco('home')}<div class="wrap"><div class="herorow"><div class="mascot" aria-hidden="true">🦉</div><div style="flex:1"><h1>Hi ${esc(firstName())}! 👋</h1><p class="lede">${sk>1?`${sk} days in a row! Keep your streak going.`:'Pick a subject and start your adventure.'}</p></div></div>
+  app.innerHTML=`<header class="hero">${deco('home')}<div class="wrap"><div class="herorow">${logoB()}<div style="flex:1"><h1>Hi ${esc(firstName())}! 👋</h1><p class="lede">${sk>1?`${sk} days in a row! Keep your streak going.`:'Pick a subject and start your adventure.'}</p></div></div>
   <div class="stats"><div class="stat"><b>⭐ ${n}</b><small>stars</small></div><div class="stat"><b>🔥 ${sk}</b><small>day streak</small></div><div class="stat lvl"><b>${lv.L[2]} ${lv.L[1]}</b><small>${lv.nx?`${lv.nx[0]-n} stars to ${lv.nx[1]}`:'Top level!'}</small><span class="sprog"><i style="width:${lv.pct}%"></i></span></div></div></div></header>
   <main class="wrap">${levelPills()}<div class="subjgrid">${SUBJ.map(s=>{const ls=mine().filter(l=>l.subject===s.id&&l.kind!=='test'&&l.kind!=='bank'),done=ls.filter(doneL).length;return `<button class="subj" data-s="${s.id}" style="--c1:${s.c1};--c2:${s.c2}"><span class="mas" aria-hidden="true">${s.mas}</span><span class="sbody"><b>${s.title}</b><small>${s.desc}</small><span class="chips"><span class="cchip">${ls.length?`${done}/${ls.length} mini-lessons`:'Coming soon'}</span></span>${ls.length?`<span class="sprogbar"><i style="width:${Math.round(100*done/ls.length)}%"></i></span>`:''}</span><span aria-hidden="true" style="font-size:24px">▶</span></button>`}).join('')}</div>
   <section class="jump"><h2>🚀 Jump in</h2><div class="jrow">
@@ -180,7 +191,7 @@ async function openLesson(id,pg){
     ${last?`<div class="res" id="fin"><div class="stars">⭐⭐</div><h3>Mini-lesson done!</h3><div class="actions" style="justify-content:center">${hasQ?'<button class="btn primary big" id="go">Quick check 🚀</button>':''}${nextL?`<button class="btn ${hasQ?'':'primary big'}" id="nl">Next mini-lesson ▶</button>`:testL?'<button class="btn primary big" id="tt">Take the topic test 🏆</button>':''}<button class="btn" id="bk2">Back to the topic</button></div></div>`:''}</main>`;
     $('#bk').onclick=()=>{stopSpeak();backTo(L)};const ls=$('#ls');if(ls)ls.onclick=()=>speak((p.title?p.title+'. ':'')+p.body);
     $('#pv').onclick=()=>{stopSpeak();i--;paint();window.scrollTo(0,0)};const nx=$('#nx');if(nx)nx.onclick=()=>{stopSpeak();i++;paint();window.scrollTo(0,0)};
-    if(last){const rc=rec(L.id);if(!rc.read){rc.read=true;touchStreak();queueSave();beep('star');confetti();toast('⭐⭐ +2 stars for reading!')}
+    if(last){const rc=rec(L.id);rc.last=Date.now();if(!rc.at)rc.at=Date.now();const lk=L.id+'|'+dayKey();if(!LOGGED.has(lk)){LOGGED.add(lk);logAct('read',{id:L.id,sid:L.subject,title:L.title})}if(!rc.read){rc.read=true;touchStreak();queueSave();beep('star');confetti();toast('⭐⭐ +2 stars for reading!')}
       const g=$('#go');if(g)g.onclick=()=>{stopSpeak();lessonTest(L)};const nl=$('#nl');if(nl)nl.onclick=()=>{stopSpeak();openLesson(nextL.id)};const tt=$('#tt');if(tt)tt.onclick=()=>{stopSpeak();openLesson(testL.id)};$('#bk2').onclick=()=>{stopSpeak();backTo(L)}}
     let x0=null;const rd=$('#rd');rd.ontouchstart=e=>{x0=e.touches[0].clientX};rd.ontouchend=e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)<70)return;if(dx<0&&i<pages.length-1){stopSpeak();i++;paint()}else if(dx>0&&i>0){stopSpeak();i--;paint()}}};
   paint()}

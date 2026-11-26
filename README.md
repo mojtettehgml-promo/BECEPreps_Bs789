@@ -128,3 +128,11 @@ Learners tab (approve, see passwords with the vault key, new password, reset pro
 - Figures are static files in public/figs (c7, c8, c9).
 - Server: MCQ duplicate-option check now compares exact text (src/core.mjs).
 - After upload: admin Settings > "Add the built-in lessons".
+
+
+## v1.10.0 - Logo, Kente look, activity log, learner progress, one sign-up request
+- The BECE Prep Zone logo is used on the sign-in page, the learner banner, the teacher banner, the browser tab and the app icon (public/logo.webp, public/icons, manifest.webmanifest).
+- Themes are now Kente colours: Kente (gold, red, green), Asante (maroon and gold), Ewe (blue, green, gold) and Sankofa (red and black). Learners on the old themes are moved to the matching Kente theme. A woven Kente strip frames every banner.
+- Activity log: "last seen" now updates whenever a learner opens or uses the app (it used to change only at sign-in, so learners who stay signed in looked inactive). Sign-ins are counted. Each learner now has a daily record (lessons read, answers given and right, minutes learning) and a history of recent activity. Progress from two devices is merged instead of the last save overwriting the other. Progress is also saved when a page is closed.
+- Admin > Learners: class summary, search, filters and sorting, a CSV progress sheet, and a Progress page for each learner (14-day chart, progress by subject and topic, test scores, recent activity).
+- A phone number and a device can each send one account request. Deleting the request in Admin frees them again.
