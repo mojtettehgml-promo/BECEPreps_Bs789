@@ -324,7 +324,8 @@ export function createHandler(getS, env = {}) {
     if (action === "lessonList") {
       const all = await lidx();
       const okL = allowedFor(me);
-      return json({ ok: true, lessons: me.role === "admin" ? all : all.filter((x) => x.status === "published" && x.kind !== "exam" && okL.includes(x.level || "b7")) });
+      const torder = (await get("torder")) || {};
+      return json({ ok: true, torder, lessons: me.role === "admin" ? all : all.filter((x) => x.status === "published" && x.kind !== "exam" && okL.includes(x.level || "b7")) });
     }
     if (action === "lessonGet") {
       const l = await get("lesson:" + clip(body.id, 40));
@@ -454,6 +455,23 @@ export function createHandler(getS, env = {}) {
       if (/^b[789]-/.test(id)) { const g = (await get("seedgone")) || []; if (!g.includes(id)) { g.push(id); await set("seedgone", g.slice(-3000)); } }
       await idxApply([], [id]); return json({ ok: true });
     }
+    if (action === "lessonMove") {
+      // drag-and-drop: change the order and/or topic of up to 20 lessons per request (keeps each request inside the database-query allowance)
+      const mv = (Array.isArray(body.moves) ? body.moves : []).slice(0, 20), put = [], ids = [];
+      for (const m of mv) {
+        const id = clip(m && m.id, 40), l = id ? await get("lesson:" + id) : null; if (!l) continue;
+        if (Number.isFinite(Number(m.order))) l.order = Math.max(0, Math.min(1e6, Math.round(Number(m.order))));
+        if (typeof m.topic === "string") l.topic = clip(m.topic, 120);
+        l.updatedAt = Date.now(); await set("lesson:" + id, l); put.push(l); ids.push(id);
+      }
+      if (put.length) { const c = new Set((await get("lcustom")) || []); ids.forEach((i) => c.add(i)); await set("lcustom", [...c].slice(-6000)); await idxApply(put); }
+      return json({ ok: true, moved: put.length });
+    }
+    if (action === "topicOrder") {
+      const key = clip(body.key, 60); if (!/^[a-z]+\|b[789]$/.test(key)) return fail("Bad topic group.");
+      const list = (Array.isArray(body.list) ? body.list : []).map((x) => clip(x, 120)).filter(Boolean).slice(0, 300);
+      const t = (await get("torder")) || {}; t[key] = list; await set("torder", t); return json({ ok: true });
+    }
     if (action === "lessonStatus") {
       const id = clip(body.id, 40), l = await get("lesson:" + id); if (!l) return fail("Lesson not found.", 404);
       const st = body.status === "published" ? "published" : "draft";
@@ -549,13 +567,13 @@ export function createHandler(getS, env = {}) {
       const sd = env.SEED, part = sd && sd.parts[parseInt(body.n, 10)]; if (!part) return fail("That part of the built-in lessons was not found.", 404);
       const from = Math.max(0, parseInt(body.from, 10) || 0), STEP = 10, chunk = part.lessons.slice(from, from + STEP);
       const have = new Set((await store.list({ prefix: "lesson:" })).blobs.map((x) => x.key.slice(7)));
-      const gone = new Set(body.includeDeleted ? [] : ((await get("seedgone")) || []));
+      const gone = new Set(body.includeDeleted ? [] : ((await get("seedgone")) || [])), custom = new Set(body.replace ? ((await get("lcustom")) || []) : []);
       let n = 0, already = 0, del = 0, upd = 0; const added = [], need = new Set(), wrote = [];
       for (const x of chunk) {
         const exists = have.has(x.id);
         if (exists && !body.replace) { already++; continue; }
         if (gone.has(x.id)) { del++; continue; }
-        const r = cleanLesson({ ...x }, null); if (r.out) { r.out.id = x.id; await set("lesson:" + x.id, r.out); wrote.push(r.out); if (exists) upd++; else { n++; added.push(x.id); } for (const pg of x.pages || []) for (const m of String(pg.body || "").matchAll(/\[\[img:([A-Za-z0-9]+)/g)) need.add(m[1]); }
+        const r = cleanLesson({ ...x }, null); if (r.out) { r.out.id = x.id; if (exists && custom.has(x.id)) { const ex = await get("lesson:" + x.id); if (ex) { r.out.order = ex.order; r.out.topic = ex.topic; } } await set("lesson:" + x.id, r.out); wrote.push(r.out); if (exists) upd++; else { n++; added.push(x.id); } for (const pg of x.pages || []) for (const m of String(pg.body || "").matchAll(/\[\[img:([A-Za-z0-9]+)/g)) need.add(m[1]); }
       }
       if (added.length && body.includeDeleted) { const g = ((await get("seedgone")) || []).filter((i) => !added.includes(i)); await set("seedgone", g); }
       if (need.size) { const haveImg = new Set((await store.list({ prefix: "img:" })).blobs.map((x) => x.key.slice(4))); for (const im of part.images || []) if (need.has(im.id) && !haveImg.has(im.id)) await set("img:" + im.id, { d: im.d }); }

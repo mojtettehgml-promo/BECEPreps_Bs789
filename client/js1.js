@@ -1,4 +1,4 @@
-const APP_VERSION='v1.10.0',APP_NAME='BECE Prep Zone';
+const APP_VERSION='v1.11.0',APP_NAME='BECE Prep Zone';
 const LIBS={mammoth:['/vendor/mammoth.browser.min.js'],pdf:['/vendor/pdf.min.js'],worker:['/vendor/pdf.worker.min.js']};
 const DECO={sci:['⚗️','🧪','🔭','⚛️','🧬','🌱','💡','🔬'],math:['➕','➗','✖️','📐','🔢','📏','🧮','⭐'],ga:['🥁','🎶','📖','✍️','🌍','🎵','🪘','⭐'],comp:['💻','🖱️','⌨️','🤖','💡','📡','🧩','⭐'],home:['⭐','🚀','🌈','📚','🎈','✨','🧠','🏆']};
 const deco=(k,soft)=>`<div class="deco${soft?' soft':''}" aria-hidden="true">${(DECO[k]||DECO.home).map(e=>`<i>${e}</i>`).join('')}</div>`;
@@ -126,7 +126,8 @@ async function signOut(){await saveNow();await api('logout');signOutLocal();show
 function nav(active){const n=S.asgUnseen||0;return `<button class="sotop" type="button" aria-label="Sign out">🚪 Sign out</button><nav class="bnav" aria-label="Main"><button data-go="home" class="${active==='home'?'on':''}"><span class="em">🏠</span>Home</button><button data-go="asg" class="${active==='asg'?'on':''}"><span class="em">📬</span>Homework${n?`<span class="dot">${n}</span>`:''}</button><button data-go="me" class="${active==='me'?'on':''}"><span class="em">⚙️</span>Me</button></nav>`}
 function wireNav(){app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{stopSpeak();const g=b.dataset.go;g==='home'?home():g==='asg'?assignments():me()})}
 function firstName(){return (S.fullName||S.username).split(/\s+/)[0]}
-async function loadLessons(){const r=await api('lessonList');S.lessons=r.ok?r.lessons:[];return r.ok}
+async function loadLessons(){const r=await api('lessonList');S.lessons=r.ok?r.lessons:[];S.torder=r.ok?(r.torder||{}):{};return r.ok}
+const tSort=key=>{const o=(S.torder||{})[key]||[];return (a,b)=>{const ia=o.indexOf(a),ib=o.indexOf(b);if(ia<0&&ib<0)return a.localeCompare(b,undefined,{numeric:true});return ia<0?1:ib<0?-1:ia-ib}};
 /* ---- home ---- */
 const EM=['🌟','🔎','💡','🧪','🚀','🎯','🌈','🧩'];
 const lvlOf=l=>l.level||'b7';
@@ -154,7 +155,7 @@ async function home(){
   $('#jc').onclick=()=>nextL?openLesson(nextL.id):toast('Pick a subject to start. 🌟');
   $('#jq').onclick=()=>{const c=SUBJ.map(s=>[s,mine().filter(l=>l.subject===s.id&&l.nq).length]).sort((a,b)=>b[1]-a[1])[0];c&&c[1]?bank(c[0].id):toast('Questions are on their way. Come back soon!')};
   $('#jx').onclick=()=>examHub()}
-function topicsOf(sid){const ls=mine().filter(l=>l.subject===sid&&l.kind!=='bank'),map=new Map();ls.forEach(l=>{const t=l.topic||'More lessons';if(!map.has(t))map.set(t,[]);map.get(t).push(l)});return [...map.entries()].sort((x,y)=>x[0].localeCompare(y[0],undefined,{numeric:true})).map(([t,items])=>({t,learn:items.filter(x=>x.kind!=='test'),test:items.filter(x=>x.kind==='test')}))}
+function topicsOf(sid){const ls=mine().filter(l=>l.subject===sid&&l.kind!=='bank'),map=new Map();ls.forEach(l=>{const t=l.topic||'More lessons';if(!map.has(t))map.set(t,[]);map.get(t).push(l)});return [...map.entries()].sort((x,y)=>tSort(sid+'|'+S.level)(x[0],y[0])).map(([t,items])=>({t,learn:items.filter(x=>x.kind!=='test'),test:items.filter(x=>x.kind==='test')}))}
 const TCOL=[['#7c3aed','#d6338a'],['#0272b8','#0a8aa8'],['#e2520a','#d92d2d'],['#047857','#5a9a0c'],['#4f46e5','#0272b8'],['#be1fd0','#e2520a']];
 const subjHero=(s,total,tp,back)=>`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}">${deco(s.id)}<div class="wrap"><div class="topbar"><button class="btn sm" id="bk">${back}</button></div><div class="herorow"><div class="mascot" aria-hidden="true">${s.mas}</div><div><h1>${s.title}</h1><p class="lede">${lvlName(S.level)} · ${total?`${tp.length} topic${tp.length>1?'s':''}, ${total} mini-lessons`:s.desc}</p></div></div></div></header>`;
 async function subject(id){

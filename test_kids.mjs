@@ -53,6 +53,15 @@ await call({ action: "deleteUser", username: "yaw2" }, adm);
 // progress
 r = await call({ action: "saveState", progress: { stars: 7, lessons: { [id]: { read: true, b: { mcq: 5 } } } }, theme: "candy", pe: 0 }, tok); ok(r.ok, "progress saved");
 r = await call({ action: "me" }, tok); ok(r.progress.stars === 7 && r.theme === "candy" && r.settings.mockq === 30, "progress, theme and settings come back");
+// v1.11.0: drag-and-drop order of lessons and topics
+const mA = await call({ action: "lessonSave", ...L1, title: "Move A", status: "published" }, adm), mB = await call({ action: "lessonSave", ...L1, title: "Move B", status: "published" }, adm); const L0 = [{ id: mA.id, topic: "" }, { id: mB.id, topic: "" }];
+r = await call({ action: "lessonMove", moves: [{ id: L0[0].id, order: 777, topic: "Moved topic" }, { id: L0[1].id, order: 778 }] }, adm); ok(r.ok && r.moved === 2, "admin can move lessons");
+r = await call({ action: "lessonList" }, adm); const M0 = r.lessons.find((x) => x.id === L0[0].id), M1 = r.lessons.find((x) => x.id === L0[1].id); ok(M0.order === 777 && M0.topic === "Moved topic" && M1.order === 778 && M1.topic === L0[1].topic, "new order and topic show in the lesson list");
+r = await call({ action: "lessonMove", moves: [{ id: L0[0].id, order: 1 }] }, tok); ok(!r.ok, "a learner cannot move lessons");
+r = await call({ action: "topicOrder", key: "sci|b7", list: ["Zeta", "Alpha"] }, adm); ok(r.ok, "admin can set the topic order");
+r = await call({ action: "topicOrder", key: "bad key", list: ["x"] }, adm); ok(!r.ok, "bad topic group refused");
+r = await call({ action: "lessonList" }, tok); ok(r.torder && r.torder["sci|b7"][0] === "Zeta", "learners receive the topic order");
+await call({ action: "lessonDelete", id: mA.id }, adm); await call({ action: "lessonDelete", id: mB.id }, adm);
 // v1.10.0: activity log, last seen, merge of two devices
 const day = new Date().toISOString().slice(0, 10);
 r = await call({ action: "saveState", progress: { lessons: { [id]: { read: true, b: { mcq: 2 } }, other: { read: true } }, days: { [day]: { r: 2, q: 10, ok: 7, t: 600 } }, hist: [{ t: 5, k: "read", id: "x", title: "T" }] }, theme: "candy", pe: 0 }, tok);

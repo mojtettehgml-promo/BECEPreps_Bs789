@@ -255,3 +255,12 @@ details.gt>summary{background:rgba(224,82,10,.07)}
 .hrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .fchips select,.fchips input[type=search]{border:2px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card)}
 .fchips select{width:auto;flex:0 0 auto}.fchips input[type=search]{width:auto;flex:1 1 220px}
+
+/* v1.11.0 drag and drop ordering */
+.dh{cursor:grab;font-size:1.25rem;line-height:1;opacity:.6;padding:2px 4px;user-select:none}.dh:hover{opacity:1}
+.lrow.dragging{opacity:.35}
+.dropbefore{box-shadow:inset 0 4px 0 var(--brand)}.dropafter{box-shadow:inset 0 -4px 0 var(--brand)}
+summary.dropend{background:var(--sel)!important;outline:3px dashed var(--brand);outline-offset:-3px}
+.arr{display:inline-flex;gap:4px;margin-left:6px}.arr .btn{padding:2px 8px}
+.lrow .ra .btn[data-lup],.lrow .ra .btn[data-ldn]{padding:4px 9px}
+.mvto{max-width:170px;border:2px solid var(--line);border-radius:10px;padding:4px 6px;background:var(--card);font:inherit;font-size:.85rem}

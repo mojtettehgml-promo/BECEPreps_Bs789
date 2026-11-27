@@ -136,3 +136,8 @@ Learners tab (approve, see passwords with the vault key, new password, reset pro
 - Activity log: "last seen" now updates whenever a learner opens or uses the app (it used to change only at sign-in, so learners who stay signed in looked inactive). Sign-ins are counted. Each learner now has a daily record (lessons read, answers given and right, minutes learning) and a history of recent activity. Progress from two devices is merged instead of the last save overwriting the other. Progress is also saved when a page is closed.
 - Admin > Learners: class summary, search, filters and sorting, a CSV progress sheet, and a Progress page for each learner (14-day chart, progress by subject and topic, test scores, recent activity).
 - A phone number and a device can each send one account request. Deleting the request in Admin frees them again.
+
+## v1.11.0 - Drag and drop ordering (Admin > Lessons)
+- Drag a lesson (grab the dots) to a new place in its topic, or onto another topic to move it there. Drag a topic by its dots to change the topic order. The ▲ ▼ buttons and a "Move to..." menu do the same on phones.
+- "Rename topic" renames or merges a topic.
+- Learners see the same order. Lessons you move are remembered, so "Update the built-in lessons" no longer puts them back.

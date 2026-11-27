@@ -140,34 +140,74 @@ function autoFib(pages){
   return out.slice(0,12)}
 /* ---------- lessons list ---------- */
 async function adminLessons(ap){
-  const r=await api('lessonList');if(!r.ok){ap.innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
+  const r=await api('lessonList');if(!r.ok){ap.innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}S.torder=r.torder||{};
   S.lessons=r.lessons;
   ap.innerHTML=`<div id="afind0"></div><details class="panel addbox"${ADM_F.addOpen?' open':''}><summary><h3 style="display:inline">➕ Add or import lessons</h3> <span class="hint">Word/PDF notes, books, question files, or write by hand</span></summary>${qUploadHtml()}${bookPanelHtml()}<div class="panel"><h3>Add simple notes (Word or PDF)</h3><p class="hint">Upload a Word or PDF topic. It becomes a draft lesson split into reading pages (about 2 to 3). You then review it, add test questions and publish.</p>
   <div class="two"><label class="f">Subject<select id="us">${SUBJ.map(s=>`<option value="${s.id}">${s.title}</option>`).join('')}</select></label><label class="f">Word or PDF files<input type="file" id="uf" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple></label></div>
   <div class="actions"><button class="btn primary" id="ub">Create draft(s) from file(s)</button><button class="btn" id="nb">＋ Write a lesson by hand</button></div><div id="um"></div></div></details>
   <div class="panel" id="afind"><h3>Find a lesson</h3><div class="fchips" id="fs"></div><div class="fchips" id="fl"></div><label class="f" style="margin:8px 0 0"><input id="fq" type="search" placeholder="Search by lesson title or topic, e.g. loops, fractions, 4.4" value="${esc(ADM_F.q)}"></label><div class="hint" id="fcount" style="margin-top:6px"></div></div><div id="alist"></div>`;
   const ADD=ap.querySelectorAll('.panel');
+  const byO=(x,y)=>(+x.order||0)-(+y.order||0)||String(x.title).localeCompare(y.title);
+  const saveMoves=async(mv)=>{for(let i=0;i<mv.length;i+=20){const x=await api('lessonMove',{moves:mv.slice(i,i+20)});if(!x.ok){toast(x.error||'Could not save the new order');return false}}return true};
+  const moveLesson=async(id,dst,beforeId)=>{const l=r.lessons.find(x=>x.id===id);if(!l)return;ADM_F.last=id;
+    const same=x=>x.subject===l.subject&&x.level===l.level,dstL=r.lessons.filter(x=>same(x)&&(x.topic||'')===dst&&x.id!==id).sort(byO);
+    let at=beforeId?dstL.findIndex(x=>x.id===beforeId):dstL.length;if(at<0)at=dstL.length;
+    const pool=dstL.map(x=>+x.order||0).concat([+l.order||0]).sort((a,b)=>a-b);dstL.splice(at,0,l);
+    const mv=[];let prev=-1;dstL.forEach((x,i)=>{let v=Math.max(pool[i]!==undefined?pool[i]:prev+1,prev+1);prev=v;if(v!==(+x.order||0)||(x.id===id&&(x.topic||'')!==dst))mv.push({id:x.id,order:v,topic:dst})});
+    if(!mv.length)return;
+    if(!(await saveMoves(mv)))return;mv.forEach(m=>{const x=r.lessons.find(y=>y.id===m.id);x.order=m.order;x.topic=m.topic});
+    ADM_F.open['t|'+l.subject+'|'+l.level+'|'+dst]=true;drawList();const el=document.getElementById('r-'+id);if(el)el.scrollIntoView({block:'nearest'});toast('Order saved')};
+  const topicsIn=(g)=>{const [sid,lv]=g.split('|'),names=[...new Set(r.lessons.filter(x=>x.subject===sid&&x.level===lv).map(x=>x.topic||'(no topic)'))];return names.sort(tSort(g))};
+  const moveTopic=async(g,tn,beforeName)=>{const list=topicsIn(g).filter(x=>x!==tn);let at=beforeName?list.indexOf(beforeName):list.length;if(at<0)at=list.length;list.splice(at,0,tn);
+    const x=await api('topicOrder',{key:g,list});if(!x.ok){toast(x.error);return}S.torder[g]=list;drawList();toast('Order saved')};
+  const renameTopic=async(g,tn)=>{const nn=(prompt('New name for this topic:',tn)||'').trim();if(!nn||nn===tn)return;const [sid,lv]=g.split('|'),ls=r.lessons.filter(x=>x.subject===sid&&x.level===lv&&(x.topic||'(no topic)')===tn);
+    const exists=topicsIn(g).includes(nn);if(exists&&!confirm('A topic called "'+nn+'" already exists. Merge these '+ls.length+' lessons into it?'))return;
+    const base=exists?Math.max(0,...r.lessons.filter(x=>x.subject===sid&&x.level===lv&&(x.topic||'')===nn).map(x=>+x.order||0)):0;
+    const mv=ls.sort(byO).map((x,i)=>({id:x.id,topic:nn,...(exists?{order:base+i+1}:{})}));if(!(await saveMoves(mv)))return;mv.forEach(m=>{const x=r.lessons.find(y=>y.id===m.id);x.topic=m.topic;if(m.order!==undefined)x.order=m.order});
+    const o=(S.torder[g]||[]).map(x=>x===tn?nn:x).filter((x,i,a)=>a.indexOf(x)===i);if(S.torder[g]){await api('topicOrder',{key:g,list:o});S.torder[g]=o}
+    ADM_F.open['t|'+sid+'|'+lv+'|'+nn]=true;drawList();toast('Topic renamed')};
+  const dnd=(A)=>{let drag=null;const clr=()=>A.querySelectorAll('.dropbefore,.dropafter,.dropend').forEach(x=>x.classList.remove('dropbefore','dropafter','dropend'));
+    const topicOf=el=>el.closest('details.gt');
+    A.querySelectorAll('.lrow[draggable]').forEach(el=>{
+      el.addEventListener('dragstart',e=>{drag={k:'L',id:el.dataset.id,g:el.dataset.g};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.dataset.id);el.classList.add('dragging');e.stopPropagation()});
+      el.addEventListener('dragend',()=>{el.classList.remove('dragging');clr();drag=null});
+      el.addEventListener('dragover',e=>{if(!drag||drag.k!=='L'||drag.g!==el.dataset.g||drag.id===el.dataset.id)return;e.preventDefault();const b=el.getBoundingClientRect();clr();el.classList.add(e.clientY>b.top+b.height/2?'dropafter':'dropbefore')});
+      el.addEventListener('drop',e=>{if(!drag||drag.k!=='L'||drag.g!==el.dataset.g)return;e.preventDefault();const b=el.getBoundingClientRect(),after=e.clientY>b.top+b.height/2;let before=el.dataset.id;if(after){const n=el.nextElementSibling;before=n&&n.classList.contains('lrow')?n.dataset.id:null}const id=drag.id,dst=topicOf(el).dataset.tn;clr();if(before===id)return;moveLesson(id,dst==='(no topic)'?'':dst,before)})});
+    A.querySelectorAll('details.gt').forEach(d=>{const sm=d.querySelector(':scope>summary'),h=sm.querySelector('.tdrag');
+      h.addEventListener('dragstart',e=>{drag={k:'T',g:d.dataset.g,tn:d.dataset.tn};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',d.dataset.tn);e.stopPropagation()});h.addEventListener('dragend',()=>{clr();drag=null});h.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+      sm.addEventListener('dragover',e=>{if(!drag||drag.g!==d.dataset.g)return;if(drag.k==='T'&&drag.tn===d.dataset.tn)return;e.preventDefault();clr();if(drag.k==='L')sm.classList.add('dropend');else{const b=sm.getBoundingClientRect();d.classList.add(e.clientY>b.top+b.height/2?'dropafter':'dropbefore')}});
+      sm.addEventListener('drop',e=>{if(!drag||drag.g!==d.dataset.g)return;e.preventDefault();const k=drag.k,id=drag.id,tn=drag.tn,b=sm.getBoundingClientRect(),after=e.clientY>b.top+b.height/2;clr();
+        if(k==='L')moveLesson(id,d.dataset.tn==='(no topic)'?'':d.dataset.tn,null);else{let before=d.dataset.tn;if(after){const n=d.nextElementSibling;before=n&&n.matches('details.gt')?n.dataset.tn:null}if(before!==tn)moveTopic(d.dataset.g,tn,before)}})})};
+  const arrows=(A)=>{
+    A.querySelectorAll('[data-lup],[data-ldn]').forEach(b=>b.onclick=()=>{const id=b.dataset.lup||b.dataset.ldn,l=r.lessons.find(x=>x.id===id),t=l.topic||'',L=r.lessons.filter(x=>x.subject===l.subject&&x.level===l.level&&(x.topic||'')===t).sort(byO),i=L.findIndex(x=>x.id===id);
+      if(b.dataset.lup){if(i>0)moveLesson(id,t,L[i-1].id)}else if(i<L.length-1)moveLesson(id,t,L[i+2]?L[i+2].id:null)});
+    A.querySelectorAll('[data-tup],[data-tdn]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();const d=b.closest('details.gt'),g=d.dataset.g,tn=d.dataset.tn,L=topicsIn(g),i=L.indexOf(tn);
+      if(b.dataset.tup){if(i>0)moveTopic(g,tn,L[i-1])}else if(i<L.length-1)moveTopic(g,tn,L[i+2]||null)});
+    A.querySelectorAll('[data-mvto]').forEach(sel=>{sel.onclick=e=>e.stopPropagation();sel.onchange=()=>{const v=sel.value;if(!v)return;moveLesson(sel.dataset.mvto,v==='(no topic)'?'':v,null)}});
+    A.querySelectorAll('[data-trn]').forEach(b=>b.onclick=()=>{const d=b.closest('details.gt');renameTopic(d.dataset.g,d.dataset.tn)})};
   const drawList=()=>{const f=ADM_F,q=f.q.trim().toLowerCase(),L=r.lessons;
     $('#fs').innerHTML='<b>Subject</b> '+[['','All']].concat(SUBJ.map(x=>[x.id,x.mas+' '+x.title])).map(([k,n])=>`<button class="chip ${f.sub===k?'on':''}" data-fs="${k}">${n}</button>`).join('');
     $('#fl').innerHTML='<b>Class</b> '+[['','All']].concat(LVL).map(([k,n])=>`<button class="chip ${f.lv===k?'on':''}" data-fl="${k}">${n}</button>`).join('');
     const vis=L.filter(l=>(!f.lv||l.level===f.lv)&&(!f.sub||l.subject===f.sub)&&(!q||((l.title||'')+' '+(l.topic||'')).toLowerCase().includes(q)));
     $('#fcount').textContent=vis.length+' of '+L.length+' lessons shown'+(f.sub||f.lv||q?'':'. Pick a subject and class above, or search, to jump straight to a topic.');
+    const topicNames={};for(const s of SUBJ)for(const [lv] of LVL){const g=s.id+'|'+lv;topicNames[g]=topicsIn(g)}
     const BK=[],KI={learn:'📖',test:'📝',bank:'🏦',exam:'🎓'},filt=!!(f.sub||f.lv||q);let h='';
     for(const s of SUBJ){const sl=vis.filter(l=>l.subject===s.id);if(!sl.length)continue;
       h+=`<details class="gs" data-k="s|${s.id}" ${filt||f.open['s|'+s.id]?'open':''}><summary>${s.mas} <b>${s.title}</b> <span class="cnt">${sl.length} lessons</span></summary>`;
       for(const [lv,ln] of LVL){const ll=sl.filter(l=>l.level===lv);if(!ll.length)continue;const kk='l|'+s.id+'|'+lv;
         h+=`<details class="gl" data-k="${kk}" ${(f.sub&&(f.lv||q))||q||f.open[kk]?'open':''}><summary><b>${ln}</b> <span class="cnt">${ll.length} lessons</span></summary>`;
         const tops=[];ll.forEach(l=>{const t=l.topic||'(no topic)';let g=tops.find(x=>x.t===t);if(!g)tops.push(g={t,a:[],o:1e9});g.a.push(l);g.o=Math.min(g.o,+l.order||0)});
-        tops.sort((x,y)=>x.o-y.o);
+        const ts=tSort(s.id+'|'+lv);tops.sort((x,y)=>ts(x.t,y.t));
         for(const g of tops){const tk='t|'+s.id+'|'+lv+'|'+g.t,pub=g.a.filter(l=>l.status==='published').length;BK.push(g.a.map(l=>l.id));const bi=BK.length-1;
           g.a.sort((x,y)=>(+x.order||0)-(+y.order||0));
-          h+=`<details class="gt" data-k="${tk}" ${q||(f.sub&&f.lv&&tops.length<=3)||f.open[tk]?'open':''}><summary><b>${esc(g.t)}</b> <span class="cnt">${g.a.length} lessons · ${pub} published</span></summary><div class="tact"><button class="btn sm" data-bk="${bi}:published">Publish all</button><button class="btn sm" data-bk="${bi}:draft">Unpublish all</button></div>`+
-            g.a.map(l=>`<div class="lrow ${f.last===l.id?'last':''}" id="r-${l.id}"><span class="lk" title="${l.kind}">${KI[l.kind]||'📖'}</span><div class="lt"><b class="lnk" data-rd="${l.id}">${esc(l.emoji||'')} ${esc(l.title)}</b><div class="meta">${l.kind==='test'?'topic test':l.kind==='bank'?'question bank':l.np+' card'+(l.np>1?'s':'')} · ${l.nq} question${l.nq===1?'':'s'} · #${l.order} <span class="badge ${l.status==='published'?'':'d'}">${l.status}</span></div></div><div class="ra"><button class="btn sm primary" data-rd="${l.id}">📖 Read</button><button class="btn sm" data-e="${l.id}">Edit</button><button class="btn sm" data-p="${l.id}" data-s="${l.status==='published'?'draft':'published'}">${l.status==='published'?'Unpublish':'Publish'}</button><button class="btn sm danger" data-d="${l.id}">Delete</button></div></div>`).join('')+'</details>'}
+          h+=`<details class="gt" data-k="${tk}" data-g="${s.id}|${lv}" data-tn="${esc(g.t)}" ${q||(f.sub&&f.lv&&tops.length<=3)||f.open[tk]?'open':''}><summary><span class="dh tdrag" draggable="true" title="Drag to move this topic">⠿</span><b>${esc(g.t)}</b> <span class="cnt">${g.a.length} lessons · ${pub} published</span><span class="arr"><button class="btn sm" data-tup="1" title="Move topic up">▲</button><button class="btn sm" data-tdn="1" title="Move topic down">▼</button></span></summary><div class="tact"><button class="btn sm" data-bk="${bi}:published">Publish all</button><button class="btn sm" data-bk="${bi}:draft">Unpublish all</button><button class="btn sm" data-trn="1">✏️ Rename topic</button><span class="hint">Drag ⠿ to rearrange, or use ▲ ▼</span></div>`+
+            g.a.map(l=>`<div class="lrow ${f.last===l.id?'last':''}" id="r-${l.id}" data-id="${l.id}" data-g="${s.id}|${lv}" draggable="true"><span class="dh" title="Drag to move">⠿</span><span class="lk" title="${l.kind}">${KI[l.kind]||'📖'}</span><div class="lt"><b class="lnk" data-rd="${l.id}">${esc(l.emoji||'')} ${esc(l.title)}</b><div class="meta">${l.kind==='test'?'topic test':l.kind==='bank'?'question bank':l.np+' card'+(l.np>1?'s':'')} · ${l.nq} question${l.nq===1?'':'s'} · #${l.order} <span class="badge ${l.status==='published'?'':'d'}">${l.status}</span></div></div><div class="ra"><select class="mvto" data-mvto="${l.id}" title="Move this lesson to another topic"><option value="">Move to…</option>${(topicNames[s.id+'|'+lv]||[]).filter(n=>n!==(l.topic||'(no topic)')).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select><button class="btn sm" data-lup="${l.id}" title="Move up">▲</button><button class="btn sm" data-ldn="${l.id}" title="Move down">▼</button><button class="btn sm primary" data-rd="${l.id}">📖 Read</button><button class="btn sm" data-e="${l.id}">Edit</button><button class="btn sm" data-p="${l.id}" data-s="${l.status==='published'?'draft':'published'}">${l.status==='published'?'Unpublish':'Publish'}</button><button class="btn sm danger" data-d="${l.id}">Delete</button></div></div>`).join('')+'</details>'}
         h+='</details>'}
       h+='</details>'}
     $('#alist').innerHTML=h||'<div class="panel"><p class="hint">No lessons match. Clear the search or choose All.</p></div>';
     const A=$('#alist');
     A.querySelectorAll('details[data-k]').forEach(d=>d.addEventListener('toggle',()=>{ADM_F.open[d.dataset.k]=d.open}));
+    dnd(A);arrows(A);
     A.querySelectorAll('[data-rd]').forEach(b=>b.onclick=()=>adminRead(b.dataset.rd));
     A.querySelectorAll('[data-e]').forEach(b=>b.onclick=async()=>{ADM_F.last=b.dataset.e;const x=await api('lessonGet',{id:b.dataset.e});if(x.ok)lessonEditor(x.lesson)});
     A.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{ADM_F.last=b.dataset.p;const x=await api('lessonStatus',{id:b.dataset.p,status:b.dataset.s});toast(x.ok?'Done':x.error);adminLessons(ap)});
