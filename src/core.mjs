@@ -359,7 +359,7 @@ export function createHandler(getS, env = {}) {
 
     const subKey = (u, a) => "sub:" + u + ":" + a, pgKey = (u, a, i) => "subp:" + u + ":" + a + ":" + i, ansKey = (u, a) => "suba:" + u + ":" + a;
     async function purgeSubs(u) {
-      for (const pre of ["sub:" + u + ":", "subp:" + u + ":", "suba:" + u + ":"]) { const { blobs } = await store.list({ prefix: pre }); for (const b of blobs) await store.delete(b.key); }
+      for (const pre of ["sub:" + u + ":", "subp:" + u + ":", "suba:" + u + ":", "astart:" + u + ":"]) { const { blobs } = await store.list({ prefix: pre }); for (const b of blobs) await store.delete(b.key); }
       await store.delete("seen:" + u);
     }
     const asgPub = (a) => ({ id: a.id, type: a.type || "homework", title: a.title, subject: a.subject, level: a.level || "", instructions: a.instructions || "", max: a.max, due: a.due || "", closed: !!a.closed, minutes: a.minutes || 0, mode: a.mode || "both", nq: a.nq || 0, showScheme: a.showScheme || "marked", createdAt: a.createdAt });
@@ -385,7 +385,7 @@ export function createHandler(getS, env = {}) {
       const key = body.kind === "hw" ? "a" : "x"; sn[key] = [...new Set([...(sn[key] || []), ...ids])].slice(-400);
       await set("seen:" + me.username, sn); return json({ ok: true });
     }
-    if (me.role === "user" && ["asgList", "asgGet", "asgSubmit", "asgPages", "asgSeen"].includes(action)) {
+    if (me.role === "user" && ["asgList", "asgGet", "asgStart", "asgSubmit", "asgPages", "asgSeen"].includes(action)) {
       const okL = allowedFor(me);
       if (action === "asgList") {
         const mine = await mySubs(me.username), out = [];
@@ -394,16 +394,26 @@ export function createHandler(getS, env = {}) {
       }
       const a = await get("asg:" + clip(body.aid, 40)); if (!a || (a.level && !okL.includes(a.level))) return fail("Not found.", 404);
       const m = await get(subKey(me.username, a.id));
+      const stKey = "astart:" + me.username + ":" + a.id, timed = (a.minutes || 0) > 0;
+      if (action === "asgStart") {
+        if (!timed || m) return json({ ok: true });
+        if (a.closed) return fail("This is closed.");
+        let st = await get(stKey); if (!st) { st = { t: Date.now() }; await set(stKey, st); } return json({ ok: true, left: Math.max(0, a.minutes * 60 - Math.floor((Date.now() - st.t) / 1000)) });
+      }
       if (action === "asgGet") {
+        const st = timed && !m ? await get(stKey) : null, left = st ? Math.max(0, a.minutes * 60 - Math.floor((Date.now() - st.t) / 1000)) : null;
+        if (timed && !m && (!st || left <= 0)) return json({ ok: true, assignment: { ...asgPub(a), blocks: [] }, sub: null, scheme: null, started: !!st, expired: !!st && left <= 0, left: left || 0 });
         const b = (await get("asgb:" + a.id)) || { blocks: [], scheme: {} }, ans = m ? ((await get(ansKey(me.username, a.id))) || {}).ans || {} : {};
         const sh = a.showScheme || "marked", showS = sh === "submit" ? !!m : sh === "marked" ? !!m && m.status === "marked" : false, done = m && m.status === "marked";
-        return json({ ok: true, assignment: { ...asgPub(a), blocks: b.blocks || [] }, sub: m ? { ...metaPub(m), ans, qm: done ? m.qm || {} : {}, qf: done ? m.qf || {} : {} } : null, scheme: showS ? b.scheme || {} : null });
+        return json({ ok: true, assignment: { ...asgPub(a), blocks: b.blocks || [] }, sub: m ? { ...metaPub(m), ans, qm: done ? m.qm || {} : {}, qf: done ? m.qf || {} : {} } : null, scheme: showS ? b.scheme || {} : null, started: true, expired: false, left });
       }
       if (action === "asgPages") { if (!m) return json({ ok: true, pages: [] }); const pages = []; for (let i = 0; i < m.pages; i++) { const p = await get(pgKey(me.username, a.id, i)); if (p && p.d) pages.push(p.d); } return json({ ok: true, pages }); }
       if (action === "asgSeen") { if (m && (m.status === "marked" || m.status === "returned") && !m.seen) { m.seen = true; await set(subKey(me.username, a.id), m); } return json({ ok: true }); }
       // asgSubmit: typed answers and/or photos
       if (a.closed) return fail("This is closed.");
       if (m && m.status === "marked") return fail("This has already been marked.");
+      if (timed && !m && !(await get(stKey))) return fail("Press Start first.");
+      if (timed && m && m.status === "submitted") return fail("You have already handed this in. Your answers are locked.");
       const b = (await get("asgb:" + a.id)) || { blocks: [] }, qids = new Set((b.blocks || []).filter((x) => x.k === "q").map((x) => x.id)); qids.add("all");
       const raw = body.ans && typeof body.ans === "object" ? body.ans : {}, ans = {}; let size = 0;
       for (const [k, v] of Object.entries(raw)) { if (!qids.has(k) || typeof v !== "string" || !v.trim()) continue; ans[k] = v.slice(0, 8000); size += ans[k].length; }
@@ -413,14 +423,16 @@ export function createHandler(getS, env = {}) {
       let total = 0;
       for (const d of pages) { if (typeof d !== "string" || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d)) return fail("Only photos or scans (JPEG) can be uploaded."); if (d.length > 1_100_000) return fail("One page is too large. Retake it a little further away or with less detail."); total += d.length; }
       if (total > 4_300_000) return fail("The pages are too large together. Use fewer pages or take them again.");
-      if (!pages.length && !Object.keys(ans).length) return fail(mode === "photo" ? "Add at least one photo of your work." : "Write at least one answer first.");
-      if (mode === "photo" && !pages.length) return fail("Add at least one photo of your work.");
+      const st1 = timed ? await get(stKey) : null, expiredNow = !!(st1 && Date.now() > st1.t + a.minutes * 60000);
+      if (!expiredNow && !pages.length && !Object.keys(ans).length) return fail(mode === "photo" ? "Add at least one photo of your work." : "Write at least one answer first.");
+      if (!expiredNow && mode === "photo" && !pages.length) return fail("Add at least one photo of your work.");
       for (let i = 0; i < pages.length; i++) await set(pgKey(me.username, a.id, i), { d: pages[i] });
       for (let i = pages.length; m && i < (m.pages || 0); i++) await store.delete(pgKey(me.username, a.id, i));
       await set(ansKey(me.username, a.id), { ans });
+      const st0 = timed ? await get(stKey) : null, over = !!(st0 && Date.now() > st0.t + a.minutes * 60000 + 120000);
       const late = !!(a.due && Date.now() > new Date(a.due + "T23:59:59").getTime() + 86400000), took = Math.max(0, Math.min(86400, Math.floor(Number(body.took)) || 0));
-      const nm = { aid: a.id, username: me.username, fullName: me.user.fullName || "", status: "submitted", pages: pages.length, at: Date.now(), late, took, na: Object.keys(ans).length, feedback: m ? m.feedback || "" : "" };
-      await set(subKey(me.username, a.id), nm);
+      const nm = { aid: a.id, username: me.username, fullName: me.user.fullName || "", status: "submitted", pages: pages.length, at: Date.now(), late, over, took: st0 ? Math.min(a.minutes * 60 + 120, Math.floor((Date.now() - st0.t) / 1000)) : took, na: Object.keys(ans).length, feedback: m ? m.feedback || "" : "" };
+      await set(subKey(me.username, a.id), nm); if (timed) await store.delete(stKey);
       return json({ ok: true, sub: metaPub(nm) });
     }
 
@@ -475,6 +487,7 @@ export function createHandler(getS, env = {}) {
     if (action === "asgDelete") {
       const id = clip(body.aid, 40); if (!(await get("asg:" + id))) return fail("Not found.", 404);
       for (const { v: m } of await vals("sub:")) if (m.aid === id) { for (let i = 0; i < (m.pages || 0); i++) await store.delete(pgKey(m.username, id, i)); await store.delete(ansKey(m.username, id)); await store.delete(subKey(m.username, id)); }
+      for (const { v: u } of await vals("user:")) if (u && u.username) await store.delete("astart:" + u.username + ":" + id);
       await store.delete("asg:" + id); await store.delete("asgb:" + id); return json({ ok: true });
     }
     if (action === "asgSubs") {
@@ -490,7 +503,7 @@ export function createHandler(getS, env = {}) {
       if (!a || !m) return fail("Submission not found.", 404);
       const b = (await get("asgb:" + id)) || { blocks: [], scheme: {} };
       if (action === "asgSubGet") { const pages = []; for (let i = 0; i < (m.pages || 0); i++) { const p = await get(pgKey(u, id, i)); if (p && p.d) pages.push(p.d); } const ans = ((await get(ansKey(u, id))) || {}).ans || {}; return json({ ok: true, assignment: { ...asgPub(a), blocks: b.blocks || [], scheme: b.scheme || {} }, sub: { ...m, pages: undefined, n: m.pages || 0 }, pages, ans }); }
-      if (action === "asgSubDelete") { for (let i = 0; i < (m.pages || 0); i++) await store.delete(pgKey(u, id, i)); await store.delete(ansKey(u, id)); await store.delete(subKey(u, id)); return json({ ok: true }); }
+      if (action === "asgSubDelete") { for (let i = 0; i < (m.pages || 0); i++) await store.delete(pgKey(u, id, i)); await store.delete(ansKey(u, id)); await store.delete(subKey(u, id)); await store.delete("astart:" + u + ":" + id); return json({ ok: true }); }
       if (action === "asgReturn") { m.status = "returned"; m.feedback = clip(body.feedback, 3000); m.seen = false; delete m.score; delete m.qm; delete m.qf; await set(subKey(u, id), m); return json({ ok: true }); }
       const qs = (b.blocks || []).filter((x) => x.k === "q" && x.marks > 0);
       let score;

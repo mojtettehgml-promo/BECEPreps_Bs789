@@ -97,9 +97,12 @@ r = await call({ action: "asgSave", type: "paper", title: "2024 Mock 1 Paper 2",
 r = await call({ action: "asgList" }, tok); ok(r.assignments.some((a) => a.id === pid && a.type === "paper" && a.max === 5), "paper listed with total marks 5");
 r = await call({ action: "notice" }, tok); ok(r.p2.length === 1 && r.exams >= 1, "learner has a new-paper notice");
 r = await call({ action: "noticeSeen", kind: "exam", ids: ["p:" + pid] }, tok); r = await call({ action: "notice" }, tok); ok(r.p2.length === 0, "notice cleared once seen");
-r = await call({ action: "asgGet", aid: pid }, tok); ok(r.assignment.blocks.length === 3 && r.scheme === null, "learner gets paper without model answers");
+r = await call({ action: "asgGet", aid: pid }, tok); ok(r.assignment.blocks.length === 0 && !r.started, "timed paper hides questions before Start");
+r = await call({ action: "asgSubmit", aid: pid, ans: { q1: "x" } }, tok); ok(!r.ok, "cannot hand in before Start");
+r = await call({ action: "asgStart", aid: pid }, tok); ok(r.ok && r.left > 3500, "clock starts");
+r = await call({ action: "asgGet", aid: pid }, tok); ok(r.assignment.blocks.length === 3 && r.scheme === null && r.left > 3500, "after Start learner gets paper without model answers");
 r = await call({ action: "asgSubmit", aid: pid, ans: {} }, tok); ok(!r.ok, "typed paper needs an answer");
-r = await call({ action: "asgSubmit", aid: pid, ans: { q1: "Matter in a body", qx: "ignored" } }, tok); ok(r.ok, "typed answers handed in");
+r = await call({ action: "asgSubmit", aid: pid, ans: { q1: "Matter in a body", qx: "ignored" } }, tok); ok(r.ok, "typed answers handed in"); r = await call({ action: "asgSubmit", aid: pid, ans: { q1: "changed" } }, tok); ok(!r.ok, "timed work is locked after hand-in");
 r = await call({ action: "asgGet", aid: pid }, tok); ok(r.sub.ans.q1 === "Matter in a body" && !("qx" in r.sub.ans), "answers saved, unknown ids dropped");
 r = await call({ action: "asgMark", aid: pid, username: "ama", qm: { q1: 3, q2: 1 } }, adm); ok(!r.ok, "question mark above its maximum refused");
 r = await call({ action: "asgMark", aid: pid, username: "ama", qm: { q1: 1.5, q2: 3 }, qf: { q1: "Good" }, feedback: "ok" }, adm); ok(r.ok && r.score === 4.5, "per-question marks add up");
