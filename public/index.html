@@ -287,7 +287,7 @@ summary.dropend{background:var(--sel)!important;outline:3px dashed var(--brand);
 .ansbox{background:#f4f4f4;color:#222;border-radius:12px;padding:10px;margin:6px 0;white-space:pre-wrap}.mq{border-bottom:1px dashed var(--line);padding-bottom:10px;margin:12px 0}
 .ntpop .nb{flex:0 0 auto}.ntpop .nt-r{gap:8px}
 </style></head><body><div id="app"><p style="padding:24px">Loading…</p></div><script>
-const APP_VERSION='v1.12.1',APP_NAME='BECE Prep Zone';
+const APP_VERSION='v1.12.2',APP_NAME='BECE Prep Zone';
 const LIBS={mammoth:['/vendor/mammoth.browser.min.js'],pdf:['/vendor/pdf.min.js'],worker:['/vendor/pdf.worker.min.js']};
 const DECO={sci:['⚗️','🧪','🔭','⚛️','🧬','🌱','💡','🔬'],math:['➕','➗','✖️','📐','🔢','📏','🧮','⭐'],ga:['🥁','🎶','📖','✍️','🌍','🎵','🪘','⭐'],comp:['💻','🖱️','⌨️','🤖','💡','📡','🧩','⭐'],home:['⭐','🚀','🌈','📚','🎈','✨','🧠','🏆']};
 const deco=(k,soft)=>`<div class="deco${soft?' soft':''}" aria-hidden="true">${(DECO[k]||DECO.home).map(e=>`<i>${e}</i>`).join('')}</div>`;
@@ -577,7 +577,7 @@ async function mock(sid){
   if(r.questions.length<5)return toast('Not enough questions yet. Finish a few lessons first!');
   const items=shuffle(r.questions).slice(0,S.settings.mockq).map(q=>({k:q.t,q:q.t==='mcq'?shufMcq(q):q,lid:q.lid})),s=subj(sid);
   if(!confirm(`Subject challenge: ${items.length} questions in ${S.settings.mockt} minutes. Ready?`))return;
-  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>examHub(),onDone:res=>{
+  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>{if(ordered)api('examEnd');examHub()},onDone:res=>{if(ordered)api('examEnd');
     const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),m=(P().mock=P().mock||{}),old=m[sid]||{},before=starsTotal();
     m[sid]={best:Math.max(old.best||0,c),n,at:Date.now()};logRun('mock',sid,s.title+' challenge',res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
@@ -596,7 +596,7 @@ async function examPractice(sid,paper,ordered){
   if(!r.questions.length)return toast('No exam questions here yet.');
   const mins=ordered?(r.minutes||Math.max(5,Math.ceil(r.questions.length*1.5))):S.settings.mockt,items=(ordered?r.questions:shuffle(r.questions).slice(0,Math.max(5,S.settings.mockq))).map(q=>({k:q.t,q:q.t==='mcq'&&!ordered?shufMcq(q):q,lid:q.lid})),s=subj(sid);
   if(!confirm(ordered?`${paper}: ${items.length} questions in ${mins} minutes, in the order of the paper. Ready?`:`Exam practice: ${items.length} questions in ${mins} minutes. Ready?`))return;
-  runQuiz({items,instant:false,timer:mins*60,lockOnEnd:!!ordered,onExit:()=>subject(sid),onDone:res=>{
+  if(ordered)api('examBegin',{subject:sid,level:S.level,paper,minutes:mins});runQuiz({items,instant:false,timer:mins*60,lockOnEnd:!!ordered,onExit:()=>subject(sid),onDone:res=>{
     const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),before=starsTotal();logRun('exam',sid,s.title+' '+(paper||'exam practice'),res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>!x.ok);
@@ -1218,7 +1218,7 @@ async function adminExams(ap){
   <div class="actions"><button class="btn primary" id="xc">Check the questions</button><button class="btn" id="xd">⬇ Blank template</button></div><div id="xm"></div></div>
   <div class="panel"><h3>Paper 1 papers uploaded (${list.length})</h3>${list.length?list.map((p,i)=>`<div class="ucard"><div><b>${esc(p.paper)}</b><div class="meta">${lvlName(p.level)} · ${esc(subj(p.subject).title)} · ${p.n} question${p.n===1?'':'s'}${p.mins?' · '+p.mins+' min':''}</div></div><div class="actions" style="margin:0"><button class="btn sm danger" data-xd="${i}">Delete</button></div></div>`).join(''):'<p class="hint">No Paper 1 papers yet.</p>'}</div>
   <div class="panel"><h3>✍️ Paper 2 · written papers</h3><p class="hint">Upload a written paper (Word or PDF) with sections, questions and parts, marks and a time limit. Learners type or photograph their answers, and you mark each question. Works for Science, Computing and Ghanaian Language (Ga), which gets a Ga letters keypad.</p><div class="actions"><button class="btn primary" id="np">➕ New Paper 2</button></div></div><div id="p2l"><p>Loading…</p></div>`;
-  $('#np').onclick=()=>{window.scrollTo(0,0);asgBuilder(ap,{type:'paper',back:again})};
+  $('#np').onclick=()=>{window.scrollTo(0,0);asgBuilder(ap,{type:'paper',back:again})};livePanel(ap);
   asgListPanel(ap,'paper').then(h=>{const e=$('#p2l');if(!e)return;e.innerHTML=h;asgListWire(ap,e,'paper',again)});
   $('#xd').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([QTEMPLATE],{type:'text/plain'}));a.download='questions-template.txt';a.click()};
   ap.querySelectorAll('[data-xd]').forEach(b=>b.onclick=async()=>{const p=list[+b.dataset.xd];if(!confirm('Delete the paper "'+p.paper+'" ('+p.n+' questions)?'))return;for(const id of p.ids)await api('lessonDelete',{id});toast('Deleted');adminExams(ap)});
@@ -1350,6 +1350,17 @@ async function asgBuilder(ap,o){/* o:{type,edit(id),back} */
       if(!x.ok)return say('amg2',x.error);toast(A?'Saved':'Published');o.back()};
   };
   paint()}
+/* ---- admin: who is working right now ---- */
+let liveTimer=null,liveTick=null;
+function livePanel(ap){
+  if(liveTimer){clearInterval(liveTimer);clearInterval(liveTick)}
+  const box=document.createElement('div');box.className='panel';box.id='lvp';box.innerHTML='<h3>🟢 Working now</h3><p class="hint">Loading…</p>';ap.prepend(box);
+  let data=null,skew=0;
+  const draw=()=>{if(!document.body.contains(box)){clearInterval(liveTimer);clearInterval(liveTick);return}if(!data)return;const now=Date.now()+skew,live=data.live.filter(x=>x.end>now),up=data.live.filter(x=>x.end<=now).concat(data.timeUp);
+    const row=(x,over)=>`<div class="ucard"><div><b>${esc(x.fullName||x.username)}</b> <span class="badge">${x.kind}</span><div class="meta">${esc(x.title)} · ${esc(subj(x.subject).title)}${x.level?' · '+lvlName(x.level):''}</div></div><span class="timer ${over?'low':''}" data-end="${x.end}">${over?'⏰ time up':'⏱ '+fmtT(Math.max(0,Math.round((x.end-now)/1000)))}</span></div>`;
+    box.innerHTML=`<h3>🟢 Working now (${live.length})</h3>${live.length?live.map(x=>row(x,false)).join(''):'<p class="hint">Nobody is sitting a timed paper or homework at the moment. This refreshes by itself.</p>'}${up.length?`<details style="margin-top:8px"><summary><b>Time up, not handed in yet (${up.length})</b></summary>${up.map(x=>row(x,true)).join('')}</details>`:''}`};
+  const load=async()=>{const r=await api('liveList');if(r&&r.ok){data=r;skew=r.now-Date.now();draw()}};
+  load();liveTimer=setInterval(load,8000);liveTick=setInterval(draw,1000)}
 /* ---- admin lists (homework tab and Paper 2 on the Exams tab) ---- */
 async function asgListPanel(ap,type,again){
   const r=await api('asgAdminList');if(!r.ok)return `<div class="msg err">${esc(r.error)}</div>`;
@@ -1362,7 +1373,7 @@ function asgListWire(ap,root,type,again){
 async function adminAssign(ap){
   const again=()=>adminAssign(ap);
   ap.innerHTML=`<div class="panel"><h3>📬 Homework</h3><p class="hint">Set homework from any Word or PDF file (essays, structured questions, practicals, projects, or mixed). Learners type their answers or photograph their work, and you mark each question here. They see a bold notice and a count on their Homework tab.</p><div class="actions"><button class="btn primary" id="nh">➕ New homework</button></div></div><div id="al"><p>Loading…</p></div>`;
-  $('#nh').onclick=()=>asgBuilder(ap,{type:'homework',back:again});
+  $('#nh').onclick=()=>asgBuilder(ap,{type:'homework',back:again});livePanel(ap);
   const h=await asgListPanel(ap,'homework');const al=$('#al');if(!al)return;al.innerHTML=h;asgListWire(ap,al,'homework',again)}
 async function adminAsgSubs(ap,aid,back){
   back=back||(()=>adminAssign(ap));

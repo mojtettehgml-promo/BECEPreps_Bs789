@@ -385,6 +385,11 @@ export function createHandler(getS, env = {}) {
       const key = body.kind === "hw" ? "a" : "x"; sn[key] = [...new Set([...(sn[key] || []), ...ids])].slice(-400);
       await set("seen:" + me.username, sn); return json({ ok: true });
     }
+    if (me.role === "user" && action === "examBegin") {
+      const mins = Math.max(1, Math.min(300, Math.floor(Number(body.minutes)) || 0)); if (!mins) return json({ ok: true });
+      await set("pstart:" + me.username, { title: clip(body.paper, 80) || "Exam paper", subject: SUBJECTS.includes(body.subject) ? body.subject : "", level: LEVELS.includes(body.level) ? body.level : "", at: Date.now(), minutes: mins }); return json({ ok: true });
+    }
+    if (me.role === "user" && action === "examEnd") { await store.delete("pstart:" + me.username); return json({ ok: true }); }
     if (me.role === "user" && ["asgList", "asgGet", "asgStart", "asgSubmit", "asgPages", "asgSeen"].includes(action)) {
       const okL = allowedFor(me);
       if (action === "asgList") {
@@ -457,6 +462,12 @@ export function createHandler(getS, env = {}) {
       const seen = new Set(); for (const o of out) if (o.k === "q") { while (seen.has(o.id)) o.id += "x"; seen.add(o.id); }
       return tot > 120000 ? null : out;
     };
+    if (action === "liveList") {
+      const now = Date.now(), out = [], users = new Map((await vals("user:")).map((x) => [x.v.username, x.v])), asgs = new Map((await allAsg()).map((x) => [x.id, x]));
+      for (const { key, v } of await vals("astart:")) { const [, u, aid] = key.split(":"), a = asgs.get(aid), us = users.get(u); if (!a || !us) { await store.delete(key); continue; } out.push({ username: u, fullName: us.fullName || "", title: a.title, kind: a.type === "paper" ? "Paper 2" : "Homework", subject: a.subject, level: a.level || us.level || "", end: v.t + a.minutes * 60000 }); }
+      for (const { key, v } of await vals("pstart:")) { const u = key.slice(7), us = users.get(u); if (!us || now > v.at + v.minutes * 60000 + 6 * 3600000) { await store.delete(key); continue; } out.push({ username: u, fullName: us.fullName || "", title: v.title, kind: "Paper 1", subject: v.subject, level: v.level, end: v.at + v.minutes * 60000 }); }
+      out.sort((x, y) => x.end - y.end); return json({ ok: true, now, live: out.filter((x) => x.end > now), timeUp: out.filter((x) => x.end <= now && now - x.end < 6 * 3600000) });
+    }
     if (action === "asgAdminList") {
       const subs = (await vals("sub:")).map((x) => x.v), out = [];
       for (const a of await allAsg()) { const mine = subs.filter((m) => m.aid === a.id); out.push({ ...asgPub(a), submitted: mine.filter((m) => m.status === "submitted").length, marked: mine.filter((m) => m.status === "marked").length, returned: mine.filter((m) => m.status === "returned").length }); }

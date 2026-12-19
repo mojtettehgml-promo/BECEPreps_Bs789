@@ -112,6 +112,17 @@ async function asgBuilder(ap,o){/* o:{type,edit(id),back} */
       if(!x.ok)return say('amg2',x.error);toast(A?'Saved':'Published');o.back()};
   };
   paint()}
+/* ---- admin: who is working right now ---- */
+let liveTimer=null,liveTick=null;
+function livePanel(ap){
+  if(liveTimer){clearInterval(liveTimer);clearInterval(liveTick)}
+  const box=document.createElement('div');box.className='panel';box.id='lvp';box.innerHTML='<h3>🟢 Working now</h3><p class="hint">Loading…</p>';ap.prepend(box);
+  let data=null,skew=0;
+  const draw=()=>{if(!document.body.contains(box)){clearInterval(liveTimer);clearInterval(liveTick);return}if(!data)return;const now=Date.now()+skew,live=data.live.filter(x=>x.end>now),up=data.live.filter(x=>x.end<=now).concat(data.timeUp);
+    const row=(x,over)=>`<div class="ucard"><div><b>${esc(x.fullName||x.username)}</b> <span class="badge">${x.kind}</span><div class="meta">${esc(x.title)} · ${esc(subj(x.subject).title)}${x.level?' · '+lvlName(x.level):''}</div></div><span class="timer ${over?'low':''}" data-end="${x.end}">${over?'⏰ time up':'⏱ '+fmtT(Math.max(0,Math.round((x.end-now)/1000)))}</span></div>`;
+    box.innerHTML=`<h3>🟢 Working now (${live.length})</h3>${live.length?live.map(x=>row(x,false)).join(''):'<p class="hint">Nobody is sitting a timed paper or homework at the moment. This refreshes by itself.</p>'}${up.length?`<details style="margin-top:8px"><summary><b>Time up, not handed in yet (${up.length})</b></summary>${up.map(x=>row(x,true)).join('')}</details>`:''}`};
+  const load=async()=>{const r=await api('liveList');if(r&&r.ok){data=r;skew=r.now-Date.now();draw()}};
+  load();liveTimer=setInterval(load,8000);liveTick=setInterval(draw,1000)}
 /* ---- admin lists (homework tab and Paper 2 on the Exams tab) ---- */
 async function asgListPanel(ap,type,again){
   const r=await api('asgAdminList');if(!r.ok)return `<div class="msg err">${esc(r.error)}</div>`;
@@ -124,7 +135,7 @@ function asgListWire(ap,root,type,again){
 async function adminAssign(ap){
   const again=()=>adminAssign(ap);
   ap.innerHTML=`<div class="panel"><h3>📬 Homework</h3><p class="hint">Set homework from any Word or PDF file (essays, structured questions, practicals, projects, or mixed). Learners type their answers or photograph their work, and you mark each question here. They see a bold notice and a count on their Homework tab.</p><div class="actions"><button class="btn primary" id="nh">➕ New homework</button></div></div><div id="al"><p>Loading…</p></div>`;
-  $('#nh').onclick=()=>asgBuilder(ap,{type:'homework',back:again});
+  $('#nh').onclick=()=>asgBuilder(ap,{type:'homework',back:again});livePanel(ap);
   const h=await asgListPanel(ap,'homework');const al=$('#al');if(!al)return;al.innerHTML=h;asgListWire(ap,al,'homework',again)}
 async function adminAsgSubs(ap,aid,back){
   back=back||(()=>adminAssign(ap));

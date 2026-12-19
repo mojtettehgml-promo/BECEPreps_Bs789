@@ -89,7 +89,7 @@ async function mock(sid){
   if(r.questions.length<5)return toast('Not enough questions yet. Finish a few lessons first!');
   const items=shuffle(r.questions).slice(0,S.settings.mockq).map(q=>({k:q.t,q:q.t==='mcq'?shufMcq(q):q,lid:q.lid})),s=subj(sid);
   if(!confirm(`Subject challenge: ${items.length} questions in ${S.settings.mockt} minutes. Ready?`))return;
-  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>examHub(),onDone:res=>{
+  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>{if(ordered)api('examEnd');examHub()},onDone:res=>{if(ordered)api('examEnd');
     const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),m=(P().mock=P().mock||{}),old=m[sid]||{},before=starsTotal();
     m[sid]={best:Math.max(old.best||0,c),n,at:Date.now()};logRun('mock',sid,s.title+' challenge',res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
@@ -108,7 +108,7 @@ async function examPractice(sid,paper,ordered){
   if(!r.questions.length)return toast('No exam questions here yet.');
   const mins=ordered?(r.minutes||Math.max(5,Math.ceil(r.questions.length*1.5))):S.settings.mockt,items=(ordered?r.questions:shuffle(r.questions).slice(0,Math.max(5,S.settings.mockq))).map(q=>({k:q.t,q:q.t==='mcq'&&!ordered?shufMcq(q):q,lid:q.lid})),s=subj(sid);
   if(!confirm(ordered?`${paper}: ${items.length} questions in ${mins} minutes, in the order of the paper. Ready?`:`Exam practice: ${items.length} questions in ${mins} minutes. Ready?`))return;
-  runQuiz({items,instant:false,timer:mins*60,lockOnEnd:!!ordered,onExit:()=>subject(sid),onDone:res=>{
+  if(ordered)api('examBegin',{subject:sid,level:S.level,paper,minutes:mins});runQuiz({items,instant:false,timer:mins*60,lockOnEnd:!!ordered,onExit:()=>subject(sid),onDone:res=>{
     const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),before=starsTotal();logRun('exam',sid,s.title+' '+(paper||'exam practice'),res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>!x.ok);
