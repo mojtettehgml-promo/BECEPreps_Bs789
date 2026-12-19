@@ -87,13 +87,13 @@ async function mock(sid){
   if(r.questions.length<5)return toast('Not enough questions yet. Finish a few lessons first!');
   const items=shuffle(r.questions).slice(0,S.settings.mockq).map(q=>({k:q.t,q:q.t==='mcq'?shufMcq(q):q,lid:q.lid})),s=subj(sid);
   if(!confirm(`Subject challenge: ${items.length} questions in ${S.settings.mockt} minutes. Ready?`))return;
-  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>subject(sid),onDone:res=>{
+  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>examHub(),onDone:res=>{
     const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),m=(P().mock=P().mock||{}),old=m[sid]||{},before=starsTotal();
     m[sid]={best:Math.max(old.best||0,c),n,at:Date.now()};logRun('mock',sid,s.title+' challenge',res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>!x.ok);
     app.innerHTML=`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}"><div class="wrap"><h1>${s.mas} Challenge done!</h1></div></header><main class="wrap"><div class="res"><div class="stars">${starRow(pct)}</div><div class="big">${c}/${n}</div><p><b>${pct>=80?'Super Star!':pct>=50?'Good job!':'Practise a little more and try again.'}</b>${gain>0?` +${gain} ⭐`:''}</p><p class="hint">${res.length<n?`You answered ${res.length} of ${n}. `:''}Questions you missed were saved in <b>Fix my mistakes</b>.</p><div class="actions" style="justify-content:center"><button class="btn primary" id="a">Try another 🔁</button><button class="btn" id="b">Back</button></div></div>
-    ${wrong.length?`<div class="panel"><h3>Let's look at what you missed</h3>${wrong.map(x=>`<div class="ucard" style="display:block"><div class="rich">${rtInline(x.it.q.q)}</div><div class="hint">Answer: <b>${x.it.k==='mcq'?rtInline(x.it.q.o[x.it.q.c]):esc(fibShow(x.it.q))}</b></div></div>`).join('')}</div>`:''}</main>${nav('home')}`;wireNav();$('#a').onclick=()=>mock(sid);$('#b').onclick=()=>subject(sid)}})}
+    ${wrong.length?`<div class="panel"><h3>Let's look at what you missed</h3>${wrong.map(x=>`<div class="ucard" style="display:block"><div class="rich">${rtInline(x.it.q.q)}</div><div class="hint">Answer: <b>${x.it.k==='mcq'?rtInline(x.it.q.o[x.it.q.c]):esc(fibShow(x.it.q))}</b></div></div>`).join('')}</div>`:''}</main>${nav('exam')}`;wireNav();$('#a').onclick=()=>mock(sid);$('#b').onclick=()=>subject(sid)}})}
 
 /* ---- exam practice: past and practice papers uploaded by the teacher ---- */
 async function examInfo(sid){const el=$('#exw');if(!el)return;const r=await api('examList');if(!r.ok||!$('#exw'))return;
@@ -101,24 +101,18 @@ async function examInfo(sid){const el=$('#exw');if(!el)return;const r=await api(
   const by=new Map();ps.forEach(p=>by.set(p.paper,(by.get(p.paper)||0)+p.n));const tot=[...by.values()].reduce((a,b)=>a+b,0);
   el.innerHTML=`<div class="panel"><h3>📝 Exam practice (${lvlName(S.level)})</h3><p class="hint">Questions from exam papers, mixed at random each time. ${tot} questions in ${by.size} paper${by.size>1?'s':''}.</p><div class="actions"><button class="btn primary" id="exall">Mixed practice</button></div>${by.size>1?`<div class="chips" style="margin-top:8px">${[...by.entries()].map(([t,n])=>`<button class="btn sm" data-ex="${esc(t)}">${esc(t)} (${n})</button>`).join('')}</div>`:''}</div>`;
   $('#exall').onclick=()=>examPractice(sid,'');el.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>examPractice(sid,b.dataset.ex))}
-async function examPractice(sid,paper){
+async function examPractice(sid,paper,ordered){
   const r=await api('examQs',{subject:sid,level:S.level,paper});if(!r.ok)return toast(r.error);
   if(!r.questions.length)return toast('No exam questions here yet.');
-  const items=shuffle(r.questions).slice(0,Math.max(5,S.settings.mockq)).map(q=>({k:q.t,q:q.t==='mcq'?shufMcq(q):q,lid:q.lid})),s=subj(sid);
-  if(!confirm(`Exam practice: ${items.length} questions in ${S.settings.mockt} minutes. Ready?`))return;
-  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>subject(sid),onDone:res=>{
-    const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),before=starsTotal();logRun('exam',sid,s.title+' exam practice',res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
+  const mins=ordered?(r.minutes||Math.max(5,Math.ceil(r.questions.length*1.5))):S.settings.mockt,items=(ordered?r.questions:shuffle(r.questions).slice(0,Math.max(5,S.settings.mockq))).map(q=>({k:q.t,q:q.t==='mcq'&&!ordered?shufMcq(q):q,lid:q.lid})),s=subj(sid);
+  if(!confirm(ordered?`${paper}: ${items.length} questions in ${mins} minutes, in the order of the paper. Ready?`:`Exam practice: ${items.length} questions in ${mins} minutes. Ready?`))return;
+  runQuiz({items,instant:false,timer:mins*60,onExit:()=>subject(sid),onDone:res=>{
+    const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),before=starsTotal();logRun('exam',sid,s.title+' '+(paper||'exam practice'),res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>!x.ok);
     app.innerHTML=`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}"><div class="wrap"><h1>${s.mas} Exam practice done!</h1></div></header><main class="wrap"><div class="res"><div class="stars">${starRow(pct)}</div><div class="big">${c}/${n}</div><p><b>${pct>=80?'Super Star!':pct>=50?'Good job!':'Practise a little more and try again.'}</b>${gain>0?` +${gain} ⭐`:''}</p><p class="hint">Questions you missed were saved in <b>Fix my mistakes</b>.</p><div class="actions" style="justify-content:center"><button class="btn primary" id="a">Try another 🔁</button><button class="btn" id="b">Back</button></div></div>
-    ${wrong.length?`<div class="panel"><h3>Let's look at what you missed</h3>${wrong.map(x=>`<div class="ucard" style="display:block"><div class="rich">${rtInline(x.it.q.q)}</div><div class="hint">Answer: <b>${x.it.k==='mcq'?rtInline(x.it.q.o[x.it.q.c]):esc(fibShow(x.it.q))}</b></div></div>`).join('')}</div>`:''}</main>${nav('home')}`;wireNav();$('#a').onclick=()=>examPractice(sid,paper);$('#b').onclick=()=>subject(sid)}})}
+    ${wrong.length?`<div class="panel"><h3>Let's look at what you missed</h3>${wrong.map(x=>`<div class="ucard" style="display:block"><div class="rich">${rtInline(x.it.q.q)}</div><div class="hint">Answer: <b>${x.it.k==='mcq'?rtInline(x.it.q.o[x.it.q.c]):esc(fibShow(x.it.q))}</b></div></div>`).join('')}</div>`:''}</main>${nav('home')}`;wireNav();$('#a').onclick=()=>examPractice(sid,paper,ordered);$('#b').onclick=()=>examHub()}})}
 
-async function examHub(){
-  window.scrollTo(0,0);stopSpeak();const r=await api('examList');const ps=r.ok?r.papers.filter(p=>p.level===S.level):[];
-  const by=new Map();ps.forEach(p=>{if(!by.has(p.subject))by.set(p.subject,new Map());const m=by.get(p.subject);m.set(p.paper,(m.get(p.paper)||0)+p.n)});
-  app.innerHTML=`<header class="hero" style="--brand:#0ea5e9;--brand2:#6366f1">${deco('home',1)}<div class="wrap"><div class="topbar"><button class="btn sm" id="bk">← Home</button></div><div class="herorow"><div class="mascot" aria-hidden="true">📝</div><div><h1>Exam practice</h1><p class="lede">${lvlName(S.level)} · questions from exam papers</p></div></div></div></header>
-  <main class="wrap">${levelPills()}${by.size?SUBJ.filter(s=>by.has(s.id)).map(s=>{const m=by.get(s.id),tot=[...m.values()].reduce((a,b)=>a+b,0);return `<div class="panel"><h3>${s.mas} ${s.title}</h3><p class="hint">${tot} question${tot===1?'':'s'} in ${m.size} paper${m.size===1?'':'s'}. They are mixed at random each time.</p><div class="actions"><button class="btn primary" data-x="${s.id}|">Mixed practice</button></div>${m.size>1?`<div class="chips">${[...m.entries()].map(([p,n])=>`<button class="btn sm" data-x="${s.id}|${esc(p)}">${esc(p)} (${n})</button>`).join('')}</div>`:''}</div>`}).join(''):`<div class="panel soon"><div style="font-size:54px">📝</div><h3>No exam papers yet</h3><p class="hint">Your teacher will add exam questions for ${lvlName(S.level)} soon. Come back later!</p></div>`}</main>${nav('home')}`;
-  wireNav();wireLevel(examHub);$('#bk').onclick=home;app.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const [sid,...pp]=b.dataset.x.split('|');examPractice(sid,pp.join('|'))})}
 /* ---- question bank: random practice from the notes' questions and answers ---- */
 const qh=str=>{let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))|0;return (h>>>0).toString(36)};
 const qid=(lid,q)=>qh(lid+'|'+normA(q.q).slice(0,160));
@@ -158,13 +152,6 @@ function retryMistakes(){
     app.innerHTML=`<header class="hero"><div class="wrap"><h1>🛠️ Mistakes practice</h1></div></header><main class="wrap"><div class="res"><div class="big">${c}/${res.length}</div><p><b>${c===res.length?'All fixed! Amazing!':'Fixed '+c+'. Keep practising the rest.'}</b></p><div class="actions" style="justify-content:center"><button class="btn primary" id="a">${(P().mistakes||[]).length?'Practise more':'Done'}</button></div></div></main>${nav('home')}`;wireNav();$('#a').onclick=()=>(P().mistakes||[]).length?retryMistakes():home()}})}
 /* ---- homework (learner) ---- */
 const asgChip=s=>!s?'<span class="tag">Not handed in</span>':s.status==='marked'?`<span class="badge">Marked ${s.score}</span>`:s.status==='returned'?'<span class="badge d">Try again</span>':'<span class="badge a">Handed in</span>';
-async function assignments(){
-  window.scrollTo(0,0);stopSpeak();
-  app.innerHTML=`<header class="hero"><div class="wrap"><h1>📬 My homework</h1><p class="lede">Do the work on paper, take clear photos, upload them, and your teacher will mark it and send feedback.</p></div></header><main class="wrap" id="al"><p>Loading…</p></main>${nav('asg')}`;wireNav();
-  const r=await api('asgList'),al=$('#al');if(!al)return;if(!r.ok){al.innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
-  S.asgUnseen=r.assignments.filter(a=>a.sub&&a.sub.status==='marked'&&!a.sub.seen).length;
-  al.innerHTML=r.assignments.length?`<div class="lessons">${r.assignments.map(a=>`<button class="lesson ${a.sub&&a.sub.status==='marked'?'read':''}" data-a="${a.id}"><span class="lno">${subj(a.subject).mas}</span><span><b>${esc(a.title)}</b><small>${esc(subj(a.subject).title)} · out of ${a.max}${a.due?' · due '+dueTxt(a.due):''}</small>${asgChip(a.sub)}${a.sub&&a.sub.status==='marked'&&!a.sub.seen?' <span class="tag new">New</span>':''}</span></button>`).join('')}</div>`:`<div class="panel soon"><div style="font-size:42px">🌤️</div><h3>No homework yet</h3><p class="hint">When your teacher sets some, it will show up here.</p></div>`;
-  al.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>asgOpen(r.assignments.find(a=>a.id===b.dataset.a)))}
 async function drawableOf(file){try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){}
   const url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(new Error('read'));fr.readAsDataURL(file)});
   return await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('That picture could not be opened. Take the photo with your camera, or use a JPG or PNG picture.'));i.src=url})}
@@ -178,22 +165,6 @@ async function filesToPages(files,room){const out=[];
       for(let p=1;p<=pdf.numPages&&out.length<room;p++){const pg=await pdf.getPage(p),v0=pg.getViewport({scale:1}),sc=Math.min(2,1600/Math.max(v0.width,v0.height)),vp=pg.getViewport({scale:sc}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;out.push(encodeJpeg(c))}}
     else out.push(encodeJpeg(await drawableOf(f)))}
   return out}
-async function asgOpen(a){
-  window.scrollTo(0,0);let pages=[],sub=a.sub;const locked=a.closed||(sub&&sub.status==='marked');
-  app.innerHTML=`<header class="hero"><div class="wrap"><div class="topbar"><button class="btn sm" id="back">← Homework</button></div><h1>${subj(a.subject).mas} ${esc(a.title)}</h1><p class="lede">${esc(subj(a.subject).title)} · out of ${a.max}${a.due?' · due '+dueTxt(a.due):''}</p></div></header><main class="wrap">
-  ${a.instructions?`<div class="panel"><h3>What to do</h3><div class="rich">${rich(a.instructions)}</div></div>`:''}<div class="panel" id="stat"></div><div class="panel" id="up"></div></main>${nav('asg')}`;wireNav();$('#back').onclick=assignments;
-  const stat=$('#stat'),up=$('#up');
-  const paintStatus=()=>{if(sub&&sub.status==='marked')stat.innerHTML=`<h3>Your mark</h3><div class="markbox"><div class="big">${sub.score}<small>/${a.max}</small></div><div><b>Teacher's feedback</b><div class="rich">${sub.feedback?rich(sub.feedback):'<p class="hint">No written feedback.</p>'}</div></div></div>`;
-    else if(sub&&sub.status==='returned')stat.innerHTML=`<h3>Your teacher asked you to try again</h3><div class="rich">${rich(sub.feedback||'Please look at your work again and hand it in once more.')}</div>`;
-    else if(sub)stat.innerHTML=`<h3>Handed in ✓</h3><p class="hint">Your teacher will mark it soon. You can replace your pages until it is marked.</p>`;
-    else stat.innerHTML=`<h3>Not handed in yet</h3>${a.closed?'<p class="hint">This homework is closed.</p>':''}`};paintStatus();
-  const paintUp=()=>{const gal=pages.length?`<div class="thumbs">${pages.map((d,i)=>`<figure><img src="${d}" alt="Page ${i+1}"><figcaption>Page ${i+1} ${locked?'':`<button class="link" data-rm="${i}">Remove</button>`}</figcaption></figure>`).join('')}</div>`:'<p class="hint">No pages yet.</p>';
-    up.innerHTML=locked?`<h3>Your pages</h3>${gal}`:`<h3>${sub?'Replace your pages':'Hand in your work'}</h3><p class="hint">Up to 5 pages. Take clear photos in good light, with the whole page in view.</p>${gal}<div class="actions"><label class="btn primary" style="cursor:pointer">📷 Take or choose photos<input type="file" id="pf" accept="image/*,.pdf,application/pdf" multiple hidden></label><button class="btn good" id="send" ${pages.length?'':'disabled'}>⬆ Hand in (${pages.length} page${pages.length===1?'':'s'})</button></div><div id="um"></div>`;
-    up.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{pages.splice(+b.dataset.rm,1);paintUp()});const pf=$('#pf');
-    if(pf){pf.onchange=async()=>{const um=$('#um');um.innerHTML='<div class="msg okm">Getting your pages ready…</div>';try{const add=await filesToPages([...pf.files],5-pages.length);if(!add.length)throw new Error('You already have 5 pages. Remove one first.');pages=pages.concat(add);paintUp()}catch(e){um.innerHTML=`<div class="msg err">${esc(e.message||'Could not read that file.')}</div>`}};
-      $('#send').onclick=async()=>{const b=$('#send');b.disabled=true;b.textContent='Sending…';const r=await api('asgSubmit',{aid:a.id,pages});if(!r.ok){$('#um').innerHTML=`<div class="msg err">${esc(r.error)}</div>`;b.disabled=false;b.textContent='⬆ Hand in';return}sub=a.sub=r.sub;confetti();toast('Handed in! Your teacher will mark it.',4500);paintStatus();paintUp()}}};
-  if(sub){const r=await api('asgPages',{aid:a.id});if(r.ok)pages=r.pages||[]}paintUp();
-  if(sub&&sub.status==='marked'&&!sub.seen){api('asgSeen',{aid:a.id});sub.seen=true;S.asgUnseen=Math.max(0,(S.asgUnseen||0)-1)}}
 /* ---- me ---- */
 function me(){
   window.scrollTo(0,0);stopSpeak();const n=starsTotal(),lv=levelOf(n);

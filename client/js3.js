@@ -307,44 +307,6 @@ function lessonEditor(L0,fresh){
     $('#sv').onclick=()=>save('draft');$('#pb').onclick=()=>save('published')};
   draw()}
 /* ---------- homework (administrator) ---------- */
-async function adminAssign(ap,view){
-  if(view&&view.subs)return adminAsgSubs(ap,view.subs);
-  const r=await api('asgAdminList');if(!r.ok){ap.innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
-  const edit=view&&view.edit?r.assignments.find(a=>a.id===view.edit):null;
-  ap.innerHTML=`<div class="panel"><h3>${edit?'Edit homework':'New homework'}</h3><p class="hint">Learners see this under Homework. They photograph their work and upload it, and you mark it here.</p>
-  <div class="two"><label class="f">Title<input id="at" value="${esc(edit?edit.title:'')}"></label><label class="f">Subject<select id="as">${SUBJ.map(m=>`<option value="${m.id}" ${edit&&edit.subject===m.id?'selected':''}>${m.title}</option>`).join('')}</select></label></div>
-  <div class="two"><label class="f">Marked out of<input id="am" type="number" min="1" max="1000" value="${edit?edit.max:20}"></label><label class="f">Due date (optional)<input id="ad" type="date" value="${esc(edit?edit.due:'')}"></label></div>
-  <label class="f">Instructions<textarea id="ai" style="min-height:120px" placeholder="What should they do? You can use **bold**, - bullets and 1. steps.">${esc(edit?edit.instructions:'')}</textarea></label>
-  ${edit?`<label style="display:flex;gap:8px;margin:10px 0"><input type="checkbox" id="ac" style="width:auto" ${edit.closed?'checked':''}> Closed (learners can no longer hand in)</label>`:''}
-  <div class="actions"><button class="btn primary" id="asv">${edit?'Save changes':'Publish homework'}</button>${edit?'<button class="btn" id="acn">Cancel</button>':''}</div><div id="amg"></div></div>
-  <div class="panel"><h3>Homework (${r.assignments.length})</h3>${r.assignments.map(a=>`<div class="ucard"><div><b>${esc(a.title)}</b>${a.closed?'<span class="badge d">closed</span>':''}<div class="meta">${esc(subj(a.subject).title)} · out of ${a.max}${a.due?' · due '+dueTxt(a.due):''}</div><div class="meta">📥 ${a.submitted} to mark · ✅ ${a.marked} marked${a.returned?` · ↩ ${a.returned} returned`:''}</div></div><div class="actions" style="margin:0"><button class="btn sm primary" data-o="${a.id}">Open &amp; mark</button><button class="btn sm" data-e="${a.id}">Edit</button><button class="btn sm danger" data-d="${a.id}">Delete</button></div></div>`).join('')||'<p>None yet.</p>'}</div>`;
-  $('#asv').onclick=async()=>{const v=id=>($('#'+id)||{}).value||'';const x=await api('asgSave',{id:edit?edit.id:'',title:v('at'),subject:v('as'),max:v('am'),due:v('ad'),instructions:v('ai'),closed:!!($('#ac')||{}).checked});if(!x.ok){$('#amg').innerHTML=`<div class="msg err">${esc(x.error)}</div>`;return}toast(edit?'Saved':'Homework published');adminAssign(ap)};
-  const cn=$('#acn');if(cn)cn.onclick=()=>adminAssign(ap);
-  ap.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>adminAsgSubs(ap,b.dataset.o));ap.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{adminAssign(ap,{edit:b.dataset.e});window.scrollTo(0,0)});
-  ap.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this homework and every submission for it? This cannot be undone.'))return;const x=await api('asgDelete',{aid:b.dataset.d});toast(x.ok?'Deleted':x.error);adminAssign(ap)})}
-async function adminAsgSubs(ap,aid){
-  const r=await api('asgSubs',{aid});if(!r.ok){ap.innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
-  const a=r.assignment,SN={submitted:'Waiting to be marked',marked:'Marked',returned:'Returned'};
-  ap.innerHTML=`<div class="panel"><button class="btn sm" id="bk">← All homework</button><h3 style="margin-top:10px">${esc(a.title)} <span class="meta">${esc(subj(a.subject).title)} · out of ${a.max}</span></h3>
-  ${r.subs.map(s=>`<div class="ucard"><div><b>${nm_(s)}</b> <span class="badge ${s.status==='submitted'?'d':''}">${SN[s.status]}${s.status==='marked'?' '+s.score+'/'+a.max:''}</span>${s.late?' <span class="badge d">late</span>':''}<div class="meta">${s.pages} page${s.pages>1?'s':''} · handed in ${fmtD(s.at)}</div></div><button class="btn sm ${s.status==='submitted'?'primary':''}" data-m="${esc(s.username)}">${s.status==='submitted'?'Mark':'View / change'}</button></div>`).join('')||'<p>Nothing handed in yet.</p>'}
-  ${r.missing.length?`<details style="margin-top:12px"><summary><b>Not handed in yet (${r.missing.length})</b></summary><p class="meta">${r.missing.map(m=>esc(m.fullName||m.username)).join(', ')}</p></details>`:''}</div>`;
-  $('#bk').onclick=()=>adminAssign(ap);ap.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>adminMark(ap,aid,b.dataset.m))}
-async function adminMark(ap,aid,u){
-  const r=await api('asgSubGet',{aid,username:u});if(!r.ok){ap.innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
-  const a=r.assignment,s=r.sub,QUICK=['Well done!','Good effort. Check your working.','Show all your steps.','Check your spelling.','Please redo this question.','Neat work!'];
-  ap.innerHTML=`<div class="panel"><button class="btn sm" id="bk">← Back to the list</button><h3 style="margin-top:10px">${nm_({fullName:s.fullName,username:s.username})} · ${esc(a.title)}</h3><p class="hint">Click a page to enlarge it.</p><div class="pgs">${r.pages.map((d,i)=>`<img src="${d}" alt="Page ${i+1} of ${r.pages.length}" class="pg" tabindex="0">`).join('')||'<p>No pages.</p>'}</div>
-  <div class="two" style="margin-top:14px"><label class="f">Score (out of ${a.max}, halves allowed)<input id="sc" type="number" min="0" max="${a.max}" step="0.5" value="${s.status==='marked'?s.score:''}"></label><div class="f">Quick comments<div class="chips" style="margin-top:6px">${QUICK.map(q=>`<button type="button" class="cchip pick" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div></div>
-  <label class="f">Feedback for the learner<textarea id="fb" style="min-height:120px">${esc(s.feedback||'')}</textarea></label>
-  <div class="actions"><button class="btn primary" id="sv">Save mark</button><button class="btn good" id="svn">Save &amp; mark next</button><button class="btn" id="rt">↩ Return for resubmission</button><button class="btn danger" id="dl">Delete submission</button></div><div id="mm"></div></div>
-  <div class="modal hide" id="zm" role="dialog" aria-label="Enlarged page" style="overflow:auto;place-items:start center"><img id="zi" alt="" style="max-width:none;width:min(1500px,200%);background:#fff"></div>`;
-  const ctx=()=>({aid,username:u,score:$('#sc').value,feedback:$('#fb').value}),say=(m,ok)=>{$('#mm').innerHTML=`<div class="msg ${ok?'okm':'err'}">${esc(m)}</div>`};
-  $('#bk').onclick=()=>adminAsgSubs(ap,aid);
-  ap.querySelectorAll('.pg').forEach(i=>{const z=()=>{$('#zi').src=i.src;$('#zm').classList.remove('hide')};i.onclick=z;i.onkeydown=e=>{if(e.key==='Enter')z()}});$('#zm').onclick=()=>$('#zm').classList.add('hide');
-  ap.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const t=$('#fb');t.value=(t.value?t.value.replace(/\s+$/,'')+'\n':'')+b.dataset.q});
-  const save=async next=>{if($('#sc').value==='')return say('Enter a score first.');const x=await api('asgMark',ctx());if(!x.ok)return say(x.error);toast('Mark saved');if(next){const l=await api('asgSubs',{aid}),n=l.ok&&l.subs.find(z=>z.status==='submitted');if(n)return adminMark(ap,aid,n.username);toast('That was the last one waiting.')}adminAsgSubs(ap,aid)};
-  $('#sv').onclick=()=>save(false);$('#svn').onclick=()=>save(true);
-  $('#rt').onclick=async()=>{if(!confirm('Send this back so the learner can hand it in again?'))return;const x=await api('asgReturn',ctx());if(!x.ok)return say(x.error);toast('Returned');adminAsgSubs(ap,aid)};
-  $('#dl').onclick=async()=>{if(!confirm("Delete this learner's submission and mark?"))return;const x=await api('asgSubDelete',{aid,username:u});if(!x.ok)return say(x.error);toast('Deleted');adminAsgSubs(ap,aid)}}
 /* ---------- settings & backup ---------- */
 async function adminSettings(ap){
   const r=await api('me');S.twoStep=r.twoStep;S.vaultSet=r.vaultSet;S.settings=r.settings;

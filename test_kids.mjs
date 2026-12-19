@@ -92,6 +92,26 @@ r = await call({ action: "asgList" }, tok); ok(r.assignments[0].sub.score === 17
 r = await call({ action: "asgSeen", aid }, tok); r = await call({ action: "me" }, tok); ok(r.asgUnseen === 0, "badge cleared");
 r = await call({ action: "asgSubmit", aid, pages: [jpeg] }, tok); ok(!r.ok, "marked work is locked");
 r = await call({ action: "asgReturn", aid, username: "ama", feedback: "Redo please" }, adm); r = await call({ action: "asgSubmit", aid, pages: [jpeg] }, tok); ok(r.ok, "returned work can be resubmitted");
+// ---- v1.12 written papers, typed answers, notices
+r = await call({ action: "asgSave", type: "paper", title: "2024 Mock 1 Paper 2", subject: "sci", level: "b7", minutes: 60, mode: "typed", blocks: [{ k: "sec", label: "Section A", text: "", intro: "Answer all" }, { k: "q", id: "q1", label: "1(a)", text: "Define mass", marks: 2, lines: 3 }, { k: "q", id: "q2", label: "1(b)", text: "Define weight", marks: 3, lines: 3 }], scheme: { q1: "Amount of matter" } }, adm); ok(r.ok, "paper saved"); const pid = r.id;
+r = await call({ action: "asgList" }, tok); ok(r.assignments.some((a) => a.id === pid && a.type === "paper" && a.max === 5), "paper listed with total marks 5");
+r = await call({ action: "notice" }, tok); ok(r.p2.length === 1 && r.exams >= 1, "learner has a new-paper notice");
+r = await call({ action: "noticeSeen", kind: "exam", ids: ["p:" + pid] }, tok); r = await call({ action: "notice" }, tok); ok(r.p2.length === 0, "notice cleared once seen");
+r = await call({ action: "asgGet", aid: pid }, tok); ok(r.assignment.blocks.length === 3 && r.scheme === null, "learner gets paper without model answers");
+r = await call({ action: "asgSubmit", aid: pid, ans: {} }, tok); ok(!r.ok, "typed paper needs an answer");
+r = await call({ action: "asgSubmit", aid: pid, ans: { q1: "Matter in a body", qx: "ignored" } }, tok); ok(r.ok, "typed answers handed in");
+r = await call({ action: "asgGet", aid: pid }, tok); ok(r.sub.ans.q1 === "Matter in a body" && !("qx" in r.sub.ans), "answers saved, unknown ids dropped");
+r = await call({ action: "asgMark", aid: pid, username: "ama", qm: { q1: 3, q2: 1 } }, adm); ok(!r.ok, "question mark above its maximum refused");
+r = await call({ action: "asgMark", aid: pid, username: "ama", qm: { q1: 1.5, q2: 3 }, qf: { q1: "Good" }, feedback: "ok" }, adm); ok(r.ok && r.score === 4.5, "per-question marks add up");
+r = await call({ action: "asgGet", aid: pid }, tok); ok(r.sub.qm.q2 === 3 && r.sub.qf.q1 === "Good" && r.scheme.q1 === "Amount of matter", "learner sees marks, comments and model answers after marking");
+r = await call({ action: "notice" }, tok); ok(r.marks.p === 1, "new mark counted");
+r = await call({ action: "asgSeen", aid: pid }, tok); r = await call({ action: "notice" }, tok); ok(r.marks.p === 0, "mark count cleared");
+r = await call({ action: "asgSave", type: "homework", title: "Essay", subject: "ga", level: "b9", max: 10, instructions: "Write an essay" }, adm); const hid = r.id;
+r = await call({ action: "asgSave", type: "homework", title: "Essay 2", subject: "sci", max: 10, instructions: "Write an essay" }, adm); const hid2 = r.id;
+r = await call({ action: "notice" }, tok); ok(r.hw.some((h) => h.id === hid2) && r.homework >= 1, "new homework noticed");
+r = await call({ action: "asgSubmit", aid: hid2, ans: { all: "My essay" } }, tok); ok(r.ok, "free-form homework handed in");
+r = await call({ action: "asgDelete", aid: hid }, adm); r = await call({ action: "asgDelete", aid: hid2 }, adm); ok(r.ok, "homework deleted");
+r = await call({ action: "asgDelete", aid: pid }, adm); ok(r.ok, "paper deleted");
 
 // backup, settings, delete
 r = await call({ action: "exportAll" }, adm); ok(r.ok && r.lessons.length === 1 && r.assignments.length === 1 && r.users.length === 1 && !JSON.stringify(r).includes("scrypt") && !r.users[0].pass, "backup has lessons, work, users and no password hashes");

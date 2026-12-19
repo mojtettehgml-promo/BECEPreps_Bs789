@@ -141,3 +141,9 @@ Learners tab (approve, see passwords with the vault key, new password, reset pro
 - Drag a lesson (grab the dots) to a new place in its topic, or onto another topic to move it there. Drag a topic by its dots to change the topic order. The ▲ ▼ buttons and a "Move to..." menu do the same on phones.
 - "Rename topic" renames or merges a topic.
 - Learners see the same order. Lessons you move are remembered, so "Update the built-in lessons" no longer puts them back.
+
+## v1.12.0 – exam papers, any-format homework, notices
+- **Exams tab (admin)**: Paper 1 (multiple choice) from Word, PDF or text, with the paper named as typed, optional time, and answers either under each question or in an "Answers" list at the end. Paper 2 (written) from Word or PDF: sections, questions and parts with marks, time limit, optional model answers, per-question marking. Ga papers get a Ga letters keypad for learners.
+- **Homework**: any Word/PDF (essay, structured, practical, mixed); learners type and/or photograph answers; teacher marks each question.
+- **Notices**: bold "New from your teacher" banner and pop-up, plus counts on the Homework and Exams tabs.
+- Paper 1 questions also join general practice under the topic "Exam questions".
