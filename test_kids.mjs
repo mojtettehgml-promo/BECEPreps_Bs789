@@ -118,6 +118,9 @@ r = await call({ action: "asgSubmit", aid: hid2, ans: { all: "My essay" } }, tok
 r = await call({ action: "asgSave", type: "homework", title: "Photo hw", subject: "sci", max: 10, instructions: "Do it" }, adm); const phid = r.id;
 r = await call({ action: "asgSubmit", aid: phid, pages: ["data:image/jpeg;base64,/9j/4AAQSkZJRg==", "data:image/jpeg;base64,/9j/4AAQSkZJRg=="] }, tok); ok(r.ok, "photos handed in");
 r = await call({ action: "asgMark", aid: phid, username: "ama", score: 7, feedback: "good" }, adm); ok(r.ok, "photo homework marked");
+r = await call({ action: "asgAnno", aid: phid, username: "ama", pages: { 0: [{ k: "t", c: "#1a9e3f", x: 0.5, y: 0.2, v: 2 }, { k: "x", c: "#d62828", x: 0.1, y: 0.9 }, { k: "n", c: "#1d4ed8", x: 0.3, y: 0.3, s: "check units" }, { k: "p", c: "#111111", w: 3, pts: [[0.1, 0.1], [0.2, 0.2]] }, { k: "zz" }] } }, adm); ok(r.ok, "marks drawn on a page are saved");
+r = await call({ action: "asgSubGet", aid: phid, username: "ama" }, adm); ok(r.anno[0] && r.anno[0].length === 4 && r.anno[0][0].v === 2, "page marks come back, junk dropped");
+r = await call({ action: "asgPages", aid: phid }, tok); ok(r.anno && r.anno[0].length === 4, "learner sees the teacher's marks on the pages");
 r = await call({ action: "photosClear", scope: "downloaded", aid: phid }, adm); ok(r.ok && r.cleared === 0, "photos not removed before the learner downloads");
 r = await call({ action: "asgDl", aid: phid }, tok); ok(r.ok, "learner downloaded the script");
 r = await call({ action: "storageList" }, adm); ok(r.rows.find((x) => x.id === phid).photos === 2, "storage lists the photos");
