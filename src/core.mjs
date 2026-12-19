@@ -359,11 +359,11 @@ export function createHandler(getS, env = {}) {
 
     const subKey = (u, a) => "sub:" + u + ":" + a, pgKey = (u, a, i) => "subp:" + u + ":" + a + ":" + i, ansKey = (u, a) => "suba:" + u + ":" + a;
     async function purgeSubs(u) {
-      for (const pre of ["sub:" + u + ":", "subp:" + u + ":", "suba:" + u + ":", "astart:" + u + ":"]) { const { blobs } = await store.list({ prefix: pre }); for (const b of blobs) await store.delete(b.key); }
+      for (const pre of ["sub:" + u + ":", "subp:" + u + ":", "suba:" + u + ":", "astart:" + u + ":"]) await store.deletePrefix(pre);
       await store.delete("seen:" + u);
     }
     const asgPub = (a) => ({ id: a.id, type: a.type || "homework", title: a.title, subject: a.subject, level: a.level || "", instructions: a.instructions || "", max: a.max, due: a.due || "", closed: !!a.closed, minutes: a.minutes || 0, mode: a.mode || "both", nq: a.nq || 0, showScheme: a.showScheme || "marked", createdAt: a.createdAt });
-    const metaPub = (m) => m ? { status: m.status, pages: m.pages || 0, at: m.at, late: !!m.late, score: m.status === "marked" ? m.score : null, feedback: m.status === "marked" || m.status === "returned" ? m.feedback || "" : "", markedAt: m.markedAt || null, seen: !!m.seen, took: m.took || 0 } : null;
+    const metaPub = (m) => m ? { status: m.status, pages: m.pages || 0, at: m.at, late: !!m.late, score: m.status === "marked" ? m.score : null, feedback: m.status === "marked" || m.status === "returned" ? m.feedback || "" : "", markedAt: m.markedAt || null, seen: !!m.seen, took: m.took || 0, dl: !!m.dl, cleared: m.cleared || 0 } : null;
     const allAsg = async () => (await vals("asg:")).map((x) => x.v).sort((x, y) => y.createdAt - x.createdAt);
     const mySubs = async (u) => { const o = new Map(); for (const { v: m } of await vals("sub:" + u + ":")) o.set(m.aid, m); return o; };
     // What is new for this learner: homework, exam papers (Paper 1 and Paper 2) and marks they have not opened yet.
@@ -390,7 +390,7 @@ export function createHandler(getS, env = {}) {
       await set("pstart:" + me.username, { title: clip(body.paper, 80) || "Exam paper", subject: SUBJECTS.includes(body.subject) ? body.subject : "", level: LEVELS.includes(body.level) ? body.level : "", at: Date.now(), minutes: mins }); return json({ ok: true });
     }
     if (me.role === "user" && action === "examEnd") { await store.delete("pstart:" + me.username); return json({ ok: true }); }
-    if (me.role === "user" && ["asgList", "asgGet", "asgStart", "asgSubmit", "asgPages", "asgSeen"].includes(action)) {
+    if (me.role === "user" && ["asgList", "asgGet", "asgStart", "asgSubmit", "asgPages", "asgSeen", "asgDl"].includes(action)) {
       const okL = allowedFor(me);
       if (action === "asgList") {
         const mine = await mySubs(me.username), out = [];
@@ -413,6 +413,7 @@ export function createHandler(getS, env = {}) {
         return json({ ok: true, assignment: { ...asgPub(a), blocks: b.blocks || [] }, sub: m ? { ...metaPub(m), ans, qm: done ? m.qm || {} : {}, qf: done ? m.qf || {} : {} } : null, scheme: showS ? b.scheme || {} : null, started: true, expired: false, left });
       }
       if (action === "asgPages") { if (!m) return json({ ok: true, pages: [] }); const pages = []; for (let i = 0; i < m.pages; i++) { const p = await get(pgKey(me.username, a.id, i)); if (p && p.d) pages.push(p.d); } return json({ ok: true, pages }); }
+      if (action === "asgDl") { if (m && !m.dl) { m.dl = true; await set(subKey(me.username, a.id), m); } return json({ ok: true }); }
       if (action === "asgSeen") { if (m && (m.status === "marked" || m.status === "returned") && !m.seen) { m.seen = true; await set(subKey(me.username, a.id), m); } return json({ ok: true }); }
       // asgSubmit: typed answers and/or photos
       if (a.closed) return fail("This is closed.");
@@ -436,7 +437,7 @@ export function createHandler(getS, env = {}) {
       await set(ansKey(me.username, a.id), { ans });
       const st0 = timed ? await get(stKey) : null, over = !!(st0 && Date.now() > st0.t + a.minutes * 60000 + 120000);
       const late = !!(a.due && Date.now() > new Date(a.due + "T23:59:59").getTime() + 86400000), took = Math.max(0, Math.min(86400, Math.floor(Number(body.took)) || 0));
-      const nm = { aid: a.id, username: me.username, fullName: me.user.fullName || "", status: "submitted", pages: pages.length, at: Date.now(), late, over, took: st0 ? Math.min(a.minutes * 60 + 120, Math.floor((Date.now() - st0.t) / 1000)) : took, na: Object.keys(ans).length, feedback: m ? m.feedback || "" : "" };
+      const nm = { aid: a.id, username: me.username, fullName: me.user.fullName || "", status: "submitted", pages: pages.length, at: Date.now(), late, over, bytes: total, took: st0 ? Math.min(a.minutes * 60 + 120, Math.floor((Date.now() - st0.t) / 1000)) : took, na: Object.keys(ans).length, feedback: m ? m.feedback || "" : "" };
       await set(subKey(me.username, a.id), nm); if (timed) await store.delete(stKey);
       return json({ ok: true, sub: metaPub(nm) });
     }
@@ -468,7 +469,26 @@ export function createHandler(getS, env = {}) {
       for (const { key, v } of await vals("pstart:")) { const u = key.slice(7), us = users.get(u); if (!us || now > v.at + v.minutes * 60000 + 6 * 3600000) { await store.delete(key); continue; } out.push({ username: u, fullName: us.fullName || "", title: v.title, kind: "Paper 1", subject: v.subject, level: v.level, end: v.at + v.minutes * 60000 }); }
       out.sort((x, y) => x.end - y.end); return json({ ok: true, now, live: out.filter((x) => x.end > now), timeUp: out.filter((x) => x.end <= now && now - x.end < 6 * 3600000) });
     }
+    const clearPhotos = async (m) => { await store.deletePrefix("subp:" + m.username + ":" + m.aid + ":"); m.cleared = (m.cleared || 0) + (m.pages || 0); m.pages = 0; m.bytes = 0; m.clearedAt = Date.now(); await set(subKey(m.username, m.aid), m); };
+    const autoClean = async (subs) => {
+      const days = (await get("cfg:photoKeep")) || 0; if (!days) return 0; let n = 0;
+      for (const m of subs) { if (n >= 8) break; if (m.status === "marked" && m.pages > 0 && m.markedAt && Date.now() - m.markedAt > days * 864e5) { await clearPhotos(m); n++; } }
+      return n;
+    };
+    if (action === "storageList") {
+      const subs = (await vals("sub:")).map((x) => x.v); await autoClean(subs); const asgs = await allAsg(), days = (await get("cfg:photoKeep")) || 0, est = (m) => m.bytes || (m.pages || 0) * 300000;
+      const rows = asgs.map((a) => { const mine = subs.filter((m) => m.aid === a.id), withP = mine.filter((m) => m.pages > 0), mk = withP.filter((m) => m.status === "marked"); return { id: a.id, title: a.title, type: a.type || "homework", subject: a.subject, level: a.level || "", subs: mine.length, photos: withP.reduce((t, m) => t + m.pages, 0), bytes: withP.reduce((t, m) => t + est(m), 0), markedWith: mk.length, markedDl: mk.filter((m) => m.dl).length, cleared: mine.filter((m) => m.cleared).length }; });
+      return json({ ok: true, rows, days, totalBytes: rows.reduce((t, r) => t + r.bytes, 0) });
+    }
+    if (action === "storageSet") { const d = Math.floor(Number(body.days)); if (![0, 14, 30, 60, 90].includes(d)) return fail("Choose 0, 14, 30, 60 or 90 days."); await set("cfg:photoKeep", d); return json({ ok: true }); }
+    if (action === "photosClear") {
+      const scope = ["downloaded", "marked", "one"].includes(body.scope) ? body.scope : "downloaded", aid = clip(body.aid, 40), u = normUser(body.username);
+      let todo = (await vals("sub:")).map((x) => x.v).filter((m) => m.pages > 0 && (!aid || m.aid === aid) && (scope === "one" ? m.username === u && m.aid === aid : m.status === "marked" && (scope === "marked" || m.dl)));
+      const left = Math.max(0, todo.length - 20); for (const m of todo.slice(0, 20)) await clearPhotos(m);
+      return json({ ok: true, cleared: Math.min(20, todo.length), remaining: left });
+    }
     if (action === "asgAdminList") {
+      await autoClean((await vals("sub:")).map((x) => x.v));
       const subs = (await vals("sub:")).map((x) => x.v), out = [];
       for (const a of await allAsg()) { const mine = subs.filter((m) => m.aid === a.id); out.push({ ...asgPub(a), submitted: mine.filter((m) => m.status === "submitted").length, marked: mine.filter((m) => m.status === "marked").length, returned: mine.filter((m) => m.status === "returned").length }); }
       return json({ ok: true, assignments: out });
@@ -497,7 +517,7 @@ export function createHandler(getS, env = {}) {
     }
     if (action === "asgDelete") {
       const id = clip(body.aid, 40); if (!(await get("asg:" + id))) return fail("Not found.", 404);
-      for (const { v: m } of await vals("sub:")) if (m.aid === id) { for (let i = 0; i < (m.pages || 0); i++) await store.delete(pgKey(m.username, id, i)); await store.delete(ansKey(m.username, id)); await store.delete(subKey(m.username, id)); }
+      for (const { v: m } of await vals("sub:")) if (m.aid === id) { await store.deletePrefix("subp:" + m.username + ":" + id + ":"); await store.delete(ansKey(m.username, id)); await store.delete(subKey(m.username, id)); }
       for (const { v: u } of await vals("user:")) if (u && u.username) await store.delete("astart:" + u.username + ":" + id);
       await store.delete("asg:" + id); await store.delete("asgb:" + id); return json({ ok: true });
     }
@@ -514,7 +534,7 @@ export function createHandler(getS, env = {}) {
       if (!a || !m) return fail("Submission not found.", 404);
       const b = (await get("asgb:" + id)) || { blocks: [], scheme: {} };
       if (action === "asgSubGet") { const pages = []; for (let i = 0; i < (m.pages || 0); i++) { const p = await get(pgKey(u, id, i)); if (p && p.d) pages.push(p.d); } const ans = ((await get(ansKey(u, id))) || {}).ans || {}; return json({ ok: true, assignment: { ...asgPub(a), blocks: b.blocks || [], scheme: b.scheme || {} }, sub: { ...m, pages: undefined, n: m.pages || 0 }, pages, ans }); }
-      if (action === "asgSubDelete") { for (let i = 0; i < (m.pages || 0); i++) await store.delete(pgKey(u, id, i)); await store.delete(ansKey(u, id)); await store.delete(subKey(u, id)); await store.delete("astart:" + u + ":" + id); return json({ ok: true }); }
+      if (action === "asgSubDelete") { await store.deletePrefix("subp:" + u + ":" + id + ":"); await store.delete(ansKey(u, id)); await store.delete(subKey(u, id)); await store.delete("astart:" + u + ":" + id); return json({ ok: true }); }
       if (action === "asgReturn") { m.status = "returned"; m.feedback = clip(body.feedback, 3000); m.seen = false; delete m.score; delete m.qm; delete m.qf; await set(subKey(u, id), m); return json({ ok: true }); }
       const qs = (b.blocks || []).filter((x) => x.k === "q" && x.marks > 0);
       let score;

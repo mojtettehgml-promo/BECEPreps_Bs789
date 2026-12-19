@@ -4,9 +4,9 @@ const nm_=s=>esc(s.fullName||s.username)+(s.fullName?` <span class="meta">(${esc
 async function adminHome(tab){document.body.classList.remove('bgfun');
   if(tab)ADM_TAB=tab;window.scrollTo(0,0);document.body.style.paddingBottom='0';
   const r=await api('me');if(r.ok)S.pending=r.pending||0;
-  app.innerHTML=`<header class="hero"><div class="wrap"><div class="topbar"><span class="brandn">${logoB("sm")} ${APP_NAME} · Teacher</span><button class="btn sm" id="so">Sign out</button></div></div></header><main class="wrap" style="padding-bottom:40px"><div class="admtabs" role="tablist">${[['lessons','📚 Lessons'],['learners','👧 Learners'+(S.pending?` (${S.pending} new)`:'')],['exams','📝 Exams'],['asg','📬 Homework'],['set','⚙️ Settings & backup']].map(([k,l])=>`<button data-at="${k}" class="${ADM_TAB===k?'on':''}">${l}</button>`).join('')}</div><div id="ap"></div></main>`;
+  app.innerHTML=`<header class="hero"><div class="wrap"><div class="topbar"><span class="brandn">${logoB("sm")} ${APP_NAME} · Teacher</span><button class="btn sm" id="so">Sign out</button></div></div></header><main class="wrap" style="padding-bottom:40px"><div class="admtabs" role="tablist">${[['lessons','📚 Lessons'],['learners','👧 Learners'+(S.pending?` (${S.pending} new)`:'')],['exams','📝 Exams'],['asg','📬 Homework'],['store','🗂 Storage'],['set','⚙️ Settings & backup']].map(([k,l])=>`<button data-at="${k}" class="${ADM_TAB===k?'on':''}">${l}</button>`).join('')}</div><div id="ap"></div></main>`;
   $('#so').onclick=signOut;app.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>adminHome(b.dataset.at));
-  const ap=$('#ap');({lessons:adminLessons,learners:adminLearners,exams:adminExams,asg:adminAssign,set:adminSettings})[ADM_TAB](ap)}
+  const ap=$('#ap');({lessons:adminLessons,learners:adminLearners,exams:adminExams,asg:adminAssign,store:adminStorage,set:adminSettings})[ADM_TAB](ap)}
 /* ---------- learners ---------- */
 let ADM_L={q:'',yr:'',st:'',sort:'new'};
 const ago=t=>{if(!t)return 'never';const m=Math.floor((Date.now()-t)/6e4);if(m<2)return 'just now';if(m<60)return m+' min ago';const h=Math.floor(m/60);if(h<24)return h+' h ago';const d=Math.floor(h/24);return d+' day'+(d>1?'s':'')+' ago'};

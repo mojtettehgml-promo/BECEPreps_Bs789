@@ -158,7 +158,7 @@ async function drawableOf(file){try{return await createImageBitmap(file,{imageOr
   const url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(new Error('read'));fr.readAsDataURL(file)});
   return await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('That picture could not be opened. Take the photo with your camera, or use a JPG or PNG picture.'));i.src=url})}
 function encodeJpeg(src){const w0=src.width||src.naturalWidth,h0=src.height||src.naturalHeight;
-  for(const [max,q] of [[1600,.72],[1400,.62],[1200,.55],[1000,.5],[800,.45]]){const sc=Math.min(1,max/Math.max(w0,h0)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w0*sc));c.height=Math.max(1,Math.round(h0*sc));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(src,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',q);if(d.length<=900000)return d}
+  for(const [max,q] of [[1300,.62],[1200,.55],[1000,.5],[800,.45]]){const sc=Math.min(1,max/Math.max(w0,h0)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w0*sc));c.height=Math.max(1,Math.round(h0*sc));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(src,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',q);if(d.length<=900000)return d}
   throw new Error('That picture is too detailed to upload. Take it again from a little further away.')}
 async function filesToPages(files,room){const out=[];
   for(const f of files){if(out.length>=room)break;

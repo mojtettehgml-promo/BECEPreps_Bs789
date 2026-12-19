@@ -6,6 +6,7 @@ export function d1Store(db) {
     async get(k) { const v = await db.prepare("SELECT v FROM kv WHERE k = ?").bind(k).first("v"); return v == null ? null : JSON.parse(v); },
     async setJSON(k, v) { await db.prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, JSON.stringify(v)).run(); },
     async delete(k) { await db.prepare("DELETE FROM kv WHERE k = ?").bind(k).run(); },
+    async deletePrefix(prefix) { await db.prepare("DELETE FROM kv WHERE k >= ? AND k < ?").bind(prefix, prefix + "\uffff").run(); },
     // list({prefix}) -> keys only. list({prefix, values:true}) -> keys with their parsed values in ONE query
     // (a Worker may run only a limited number of D1 queries per request, so never read many rows one by one).
     async list({ prefix = "", values = false } = {}) {

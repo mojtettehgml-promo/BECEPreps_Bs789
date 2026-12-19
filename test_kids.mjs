@@ -1,6 +1,6 @@
 import { createHandler, cleanQuestion, cleanLesson, starsOf } from "./src/core.mjs";
 const mem = new Map();
-const store = { async get(k) { return mem.has(k) ? JSON.parse(mem.get(k)) : null }, async setJSON(k, v) { mem.set(k, JSON.stringify(v)) }, async delete(k) { mem.delete(k) }, async list({ prefix }) { return { blobs: [...mem.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) } } };
+const store = { async get(k) { return mem.has(k) ? JSON.parse(mem.get(k)) : null }, async setJSON(k, v) { mem.set(k, JSON.stringify(v)) }, async delete(k) { mem.delete(k) }, async deletePrefix(p) { for (const k of [...mem.keys()]) if (k.startsWith(p)) mem.delete(k) }, async list({ prefix }) { return { blobs: [...mem.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) } } };
 const h = createHandler(() => store, { ADMIN_USERNAME: "Boss", ADMIN_PASSWORD: "S3cret!x", PASSWORD_VAULT_KEY: "vk" });
 let n = 0;
 const call = async (b, t) => { const r = await h(new Request("http://x/api", { method: "POST", headers: { ...(t ? { authorization: "Bearer " + t } : {}), "cf-connecting-ip": "7.7.7." + (++n) }, body: JSON.stringify(b) })); return { s: r.status, ...(await r.json()) } };
@@ -115,6 +115,17 @@ r = await call({ action: "asgSave", type: "homework", title: "Essay", subject: "
 r = await call({ action: "asgSave", type: "homework", title: "Essay 2", subject: "sci", max: 10, instructions: "Write an essay" }, adm); const hid2 = r.id;
 r = await call({ action: "notice" }, tok); ok(r.hw.some((h) => h.id === hid2) && r.homework >= 1, "new homework noticed");
 r = await call({ action: "asgSubmit", aid: hid2, ans: { all: "My essay" } }, tok); ok(r.ok, "free-form homework handed in");
+r = await call({ action: "asgSave", type: "homework", title: "Photo hw", subject: "sci", max: 10, instructions: "Do it" }, adm); const phid = r.id;
+r = await call({ action: "asgSubmit", aid: phid, pages: ["data:image/jpeg;base64,/9j/4AAQSkZJRg==", "data:image/jpeg;base64,/9j/4AAQSkZJRg=="] }, tok); ok(r.ok, "photos handed in");
+r = await call({ action: "asgMark", aid: phid, username: "ama", score: 7, feedback: "good" }, adm); ok(r.ok, "photo homework marked");
+r = await call({ action: "photosClear", scope: "downloaded", aid: phid }, adm); ok(r.ok && r.cleared === 0, "photos not removed before the learner downloads");
+r = await call({ action: "asgDl", aid: phid }, tok); ok(r.ok, "learner downloaded the script");
+r = await call({ action: "storageList" }, adm); ok(r.rows.find((x) => x.id === phid).photos === 2, "storage lists the photos");
+r = await call({ action: "photosClear", scope: "downloaded", aid: phid }, adm); ok(r.ok && r.cleared === 1 && r.remaining === 0, "photos removed after download");
+r = await call({ action: "asgPages", aid: phid }, tok); ok(r.pages.length === 0, "pages gone");
+r = await call({ action: "asgGet", aid: phid }, tok); ok(r.sub.score === 7 && r.sub.cleared === 2 && r.sub.feedback === "good", "marks and feedback kept after photos removed");
+r = await call({ action: "storageSet", days: 30 }, adm); ok(r.ok, "auto clean-up setting saved"); r = await call({ action: "storageSet", days: 0 }, adm);
+r = await call({ action: "asgDelete", aid: phid }, adm);
 r = await call({ action: "asgDelete", aid: hid }, adm); r = await call({ action: "asgDelete", aid: hid2 }, adm); ok(r.ok, "homework deleted");
 r = await call({ action: "asgDelete", aid: pid }, adm); ok(r.ok, "paper deleted");
 
