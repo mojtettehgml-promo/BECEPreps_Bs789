@@ -287,17 +287,18 @@ summary.dropend{background:var(--sel)!important;outline:3px dashed var(--brand);
 .ansbox{background:#f4f4f4;color:#222;border-radius:12px;padding:10px;margin:6px 0;white-space:pre-wrap}.mq{border-bottom:1px dashed var(--line);padding-bottom:10px;margin:12px 0}
 .ntpop .nb{flex:0 0 auto}.ntpop .nt-r{gap:8px}
 /* v1.13.1 marking tools */
-.totbar{position:sticky;top:0;z-index:20;display:flex;gap:14px;align-items:center;background:#fff;color:#222;border:3px solid #006b3f;border-radius:16px;padding:8px 14px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.totbar{position:fixed;left:6px;right:6px;bottom:6px;z-index:60;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;color:#222;border:3px solid #006b3f;border-radius:16px;padding:8px 14px;box-shadow:0 -4px 18px rgba(0,0,0,.25)}.totbar .tt{min-width:120px}.totbar .bar{flex:1;min-width:80px}.seg{display:flex;flex-wrap:wrap;gap:12px;margin-top:4px}.seg label{display:flex;gap:6px;align-items:center}.seg input{width:auto}
 .totbar #tot{font-size:34px;color:#006b3f}.totbar .bar{flex:1;height:12px;background:#e5e5e5;border-radius:99px;overflow:hidden}.totbar .bar i{display:block;height:100%;background:linear-gradient(90deg,#fcd116,#1a9e3f);width:0}
 .mq{border:3px solid #ddd;border-radius:16px;padding:10px;margin:12px 0;background:#fff;color:#222}.mq.full{border-color:#1a9e3f;background:#effaf2}.mq.zero{border-color:#d62828;background:#fff1f1}.mq.part{border-color:#e69500;background:#fff8e6}
 .mrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.mb{border:0;border-radius:12px;padding:10px 14px;font-size:16px;font-weight:700;cursor:pointer;color:#fff}.mb.good{background:#1a9e3f}.mb.bad{background:#d62828}
 .chips2{display:flex;flex-wrap:wrap;gap:6px}.mc{min-width:44px;height:40px;border-radius:10px;border:2px solid #bbb;background:#fff;color:#222;font-size:16px;font-weight:700;cursor:pointer}.mc.on{background:#e69500;border-color:#e69500;color:#fff}.mc.on.g{background:#1a9e3f;border-color:#1a9e3f}.mc.on.r{background:#d62828;border-color:#d62828}
 .gok{color:#1a9e3f}.rbad{color:#d62828}.amb{color:#b36b00}.stepper{display:inline-flex;gap:4px}.stepper button{width:40px;height:40px;font-size:20px}.stepper input{width:80px}
-.atools{position:sticky;top:78px;z-index:15;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;border:2px solid #ccc;border-radius:14px;padding:6px;margin:6px 0}.atools button,.atools select{min-height:38px;border-radius:10px;border:2px solid #bbb;background:#fff;color:#222;font-size:15px;padding:0 10px;cursor:pointer}.atools button.on{background:#006b3f;color:#fff;border-color:#006b3f}
+.atools{position:sticky;top:0;z-index:15;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;border:2px solid #ccc;border-radius:14px;padding:6px;margin:6px 0}.atools button,.atools select{min-height:38px;border-radius:10px;border:2px solid #bbb;background:#fff;color:#222;font-size:15px;padding:0 10px;cursor:pointer}.atools button.on{background:#006b3f;color:#fff;border-color:#006b3f}
 .atools .cols button{width:34px;height:34px;border-radius:50%;padding:0;border:3px solid #fff;box-shadow:0 0 0 2px #bbb}.atools .cols button.on{box-shadow:0 0 0 3px #111}.atools .cols{display:inline-flex;gap:6px}
 .pgbox{margin:8px 0}.pgi canvas{cursor:crosshair}
+#offb{position:fixed;left:8px;bottom:70px;z-index:90;display:none;background:#222;color:#fff;border-radius:999px;padding:6px 14px;font-size:14px;max-width:92vw}#offb.on{display:block}
 </style></head><body><div id="app"><p style="padding:24px">Loading…</p></div><script>
-const APP_VERSION='v1.13.1',APP_NAME='BECE Prep Zone';
+const APP_VERSION='v1.14.0',APP_NAME='BECE Prep Zone';
 const LIBS={mammoth:['/vendor/mammoth.browser.min.js'],pdf:['/vendor/pdf.min.js'],worker:['/vendor/pdf.worker.min.js']};
 const DECO={sci:['⚗️','🧪','🔭','⚛️','🧬','🌱','💡','🔬'],math:['➕','➗','✖️','📐','🔢','📏','🧮','⭐'],ga:['🥁','🎶','📖','✍️','🌍','🎵','🪘','⭐'],comp:['💻','🖱️','⌨️','🤖','💡','📡','🧩','⭐'],home:['⭐','🚀','🌈','📚','🎈','✨','🧠','🏆']};
 const deco=(k,soft)=>`<div class="deco${soft?' soft':''}" aria-hidden="true">${(DECO[k]||DECO.home).map(e=>`<i>${e}</i>`).join('')}</div>`;
@@ -312,11 +313,38 @@ const OLDTH={sunny:'kente',candy:'sankofa',ocean:'ewe',jungle:'asante'},normTh=t
 const devId=()=>{let d=lsGet('bpz_dev');if(!d){d=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');lsSet('bpz_dev',d)}return d};
 const logoB=(c)=>`<span class="logob ${c||''}"><img src="/logo.webp" alt="BECE Prep Zone logo" decoding="async"></span>`;
 function setTheme(t){t=normTh(t);S.theme=t;document.documentElement.dataset.theme=t;lsSet('bpz_th',t)}setTheme(S.theme);
+/* ---- offline support: saved copies of what was opened + a queue of work to send when the internet is back ---- */
+const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{try{const r=indexedDB.open('bpz',1);r.onupgradeneeded=()=>{r.result.createObjectStore('c');r.result.createObjectStore('o')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}));
+  const tx=async(st,mode,f)=>{const d=await open();return new Promise((res,rej)=>{const t=d.transaction(st,mode),q=f(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
+  return{get:(s,k)=>tx(s,'readonly',o=>o.get(k)).catch(()=>undefined),set:(s,k,v)=>tx(s,'readwrite',o=>o.put(v,k)).catch(()=>{}),del:(s,k)=>tx(s,'readwrite',o=>o.delete(k)).catch(()=>{}),clear:s=>tx(s,'readwrite',o=>o.clear()).catch(()=>{}),
+    all:s=>new Promise(async res=>{try{const d=await open(),o=d.transaction(s,'readonly').objectStore(s),out=[],c=o.openCursor();c.onsuccess=()=>{const x=c.result;if(x){out.push({k:x.key,v:x.value});x.continue()}else res(out)};c.onerror=()=>res(out)}catch(e){res([])}})}})();
+const RC=new Set(['me','lessonList','lessonGet','subjectQs','examList','examQs','imgGet','asgList','asgGet','asgPages','notice','asgAdminList','asgSubs','asgSubGet','asgAdminGet','listUsers']);
+const OBC=new Set(['saveState','asgSubmit','asgDraft','asgMark','asgAnno']),OBA=new Set(['asgAddPages','noticeSeen','asgSeen','asgDl']);
+const whoami=()=>S.username||lsGet('bpz_u')||'';
+const ckey=(action,body)=>(action==='me'?'t'+String(S.token).slice(-14):whoami())+'|'+action+'|'+JSON.stringify(body);
+function offBar(){let b=document.getElementById('offb');if(!b){b=document.createElement('div');b.id='offb';b.setAttribute('role','status');document.body.appendChild(b)}return b}
+async function showOff(){const n=(await idb.all('o')).filter(x=>x.v.u===whoami()).length;const b=offBar();b.className=(S.offline||n)?'on':'';b.textContent=S.offline?'📴 No internet. Showing saved copies'+(n?' · '+n+' item'+(n===1?'':'s')+' will be sent later':''):(n?'⏫ Sending '+n+' saved item'+(n===1?'':'s')+'…':'')}
+async function rawApi(action,body,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||30000);try{const r=await fetch('/api',{method:'POST',signal:ac.signal,headers:{'content-type':'application/json',...(S.token?{authorization:'Bearer '+S.token}:{})},body:JSON.stringify({action,...body})});const j=await r.json().catch(()=>({ok:false,error:'The server sent something unexpected. Please try again.'}));return{r,j}}finally{clearTimeout(t)}}
 async function api(action,body={}){
-  try{const r=await fetch('/api',{method:'POST',headers:{'content-type':'application/json',...(S.token?{authorization:'Bearer '+S.token}:{})},body:JSON.stringify({action,...body})});
-    const j=await r.json().catch(()=>({ok:false,error:'The server sent something unexpected. Please try again.'}));
-    if(r.status===401&&S.token&&action!=='login'){signOutLocal();showAuth('Please sign in again.')}return j}
-  catch(e){return{ok:false,error:'No internet connection. Please check and try again.'}}}
+  const big=action==='asgSubmit'||action==='asgAddPages'||action==='imgSave'||action==='asgAnno'||action==='asgDraft';
+  try{const{r,j}=await rawApi(action,body,big?90000:30000);
+    if(r.status===401&&S.token&&action!=='login'){signOutLocal();showAuth('Please sign in again.');return j}
+    if(S.offline){S.offline=false;showOff();flushOutbox()}
+    if(j&&j.ok&&RC.has(action)&&!(action==='asgGet'&&j.assignment&&j.assignment.minutes>0&&!j.sub)&&!(action==='me'&&j.role==='admin'&&false))idb.set('c',ckey(action,body),j);
+    return j}
+  catch(e){
+    S.offline=true;
+    if(OBC.has(action)||OBA.has(action)){const id=OBC.has(action)?whoami()+'|'+action+'|'+(body.aid||'')+'|'+(body.username||''):whoami()+'|'+action+'|'+Date.now()+Math.random();await idb.set('o',id,{u:whoami(),action,body,t:Date.now()});showOff();return{ok:true,queued:true}}
+    showOff();
+    if(RC.has(action)){const c=await idb.get('c',ckey(action,body));if(c)return{...c,offline:true}}
+    return{ok:false,offline:true,error:'No internet connection. Please check and try again.'}}}
+let flushing=false;
+async function flushOutbox(){if(flushing||!S.token)return;flushing=true;try{const items=(await idb.all('o')).filter(x=>x.v.u===whoami()).sort((a,b)=>a.v.t-b.v.t);if(!items.length){showOff();return}
+  for(const it of items){let res;try{res=await rawApi(it.v.action,it.v.body,90000)}catch(e){S.offline=true;break}
+    if(res.r.status===401)break;await idb.del('o',it.k);if(!res.j.ok&&it.v.action!=='saveState')toast('A saved item could not be sent: '+(res.j.error||'error'),6000);else if(res.j.ok&&it.v.action==='asgSubmit')toast('Your saved work was handed in.',4000)}
+  }finally{flushing=false;showOff()}}
+window.addEventListener('online',()=>{S.offline=false;flushOutbox()});window.addEventListener('offline',()=>{S.offline=true;showOff()});
+setInterval(()=>{if(S.token)flushOutbox()},45000);
 let tt;function toast(m,ms=2600){let t=$('.toast');if(t)t.remove();t=document.createElement('div');t.className='toast';t.textContent=m;t.setAttribute('role','status');document.body.appendChild(t);clearTimeout(tt);tt=setTimeout(()=>t.remove(),ms)}
 function loadScript(list,test){return new Promise((res,rej)=>{if(test&&test())return res();let i=0;const go=()=>{if(i>=list.length)return rej(new Error('Could not load a helper file.'));const s=document.createElement('script');s.src=list[i++];s.onload=()=>res();s.onerror=go;document.head.appendChild(s)};go()})}
 /* ---- rich text: **bold**, ==highlight==, ^{sup}, _{sub}, [[a/b]], sqrt{x}, "## heading", "- bullet", "1. step", "> tip" ---- */
@@ -391,7 +419,7 @@ const stopSpeak=()=>{if(canSpeak())speechSynthesis.cancel()};
 const dueTxt=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'})}catch(e){return d}};
 const fmtD=t=>{try{return new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return''}};
 /* ---- auth ---- */
-function signOutLocal(){stopSpeak();S.token='';S.role='';S.progress={};lsSet('bpz_t',null)}
+function signOutLocal(){stopSpeak();S.token='';S.role='';S.progress={};lsSet('bpz_t',null);lsSet('bpz_u',null);idb.clear('c')}
 function showAuth(note){
   S.token='';document.body.style.paddingBottom='0';let tab='in',need=false;
   const paint=(msg,cls)=>{
@@ -415,9 +443,10 @@ function showAuth(note){
 async function boot(){
   if(!S.token)return showAuth();
   const r=await api('me');if(!r.ok){if(!S.token)return;return showAuth(r.error)}
-  if(r.level){S.level=r.level;lsSet('bpz_lv',r.level)}S.year=r.year||r.level||'b7';Object.assign(S,{role:r.role,username:r.username,fullName:r.fullName,progress:r.progress||{},pe:r.pe||0,settings:r.settings,asgUnseen:r.asgUnseen||0,pending:r.pending||0,twoStep:r.twoStep,vaultSet:r.vaultSet});
+  if(r.level){S.level=r.level;lsSet('bpz_lv',r.level)}S.year=r.year||r.level||'b7';lsSet('bpz_u',r.username);Object.assign(S,{role:r.role,username:r.username,fullName:r.fullName,progress:r.progress||{},pe:r.pe||0,settings:r.settings,asgUnseen:r.asgUnseen||0,pending:r.pending||0,twoStep:r.twoStep,vaultSet:r.vaultSet});
   if(r.role==='user')setTheme(r.theme||'kente');else setTheme('kente');
-  if(S.role==='admin')return adminHome();
+  if(S.role==='admin'){if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});flushOutbox();return adminHome()}
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});flushOutbox();
   touchStreak();queueSave();home()}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.sotop')&&confirm('Sign out now?'))signOut()});
 async function signOut(){await saveNow();await api('logout');signOutLocal();showAuth()}
@@ -670,9 +699,16 @@ function me(){
   window.scrollTo(0,0);stopSpeak();const n=starsTotal(),lv=levelOf(n);
   app.innerHTML=`<header class="hero"><div class="wrap"><h1>${lv.L[2]} ${esc(S.fullName||S.username)}</h1><p class="lede">${lv.L[1]} · ⭐ ${n} stars · 🔥 ${streakNow()} day streak</p></div></header><main class="wrap"><div class="panel"><h3>My class</h3>${levelPills()}</div><div class="panel"><h3>Pick your Kente colours</h3><div class="themes">${[['kente','🇬🇭','linear-gradient(135deg,#fcd116 0 34%,#ce1126 34% 67%,#006b3f 67%)'],['asante','👑','linear-gradient(135deg,#e9c46a,#7a1020)'],['ewe','🕊️','linear-gradient(135deg,#0b3d91,#00875a 62%,#fcd116)'],['sankofa','🔥','linear-gradient(135deg,#b3122a,#2b1d12)']].map(([t,e,g])=>`<button class="th ${S.theme===t?'on':''}" data-th="${t}" style="background:${g}" aria-label="${t} theme">${e}</button>`).join('')}</div></div>
   <div class="panel"><h3>Sounds</h3><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="snd" style="width:auto" ${S.sound?'checked':''}> Play happy sounds when I answer</label></div>
+  <div class="panel"><h3>📴 Use without internet</h3><p class="hint">Lessons you have opened are already saved on this phone. Press the button below while you have internet to save all the lessons for your class. Your answers are kept and sent when the internet comes back.</p><div class="actions"><button class="btn primary" id="offl">⬇ Save lessons for offline use</button></div><div id="offm" class="meta"></div></div>
   <div class="panel"><h3>Badges</h3><div class="chips">${LEVELS.map(l=>`<span class="cchip ${n>=l[0]?'ok':''}">${l[2]} ${l[1]} · ${l[0]}⭐</span>`).join('')}</div></div>
   <div class="actions"><button class="btn danger" id="so">Sign out</button></div><p class="hint">${APP_NAME} ${APP_VERSION}</p></main>${nav('me')}`;wireNav();wireLevel(me);
-  app.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{setTheme(b.dataset.th);queueSave();me()});$('#snd').onchange=e=>{S.sound=e.target.checked;lsSet('bpz_snd',S.sound?'1':'0');beep('ok')};$('#so').onclick=signOut}
+  app.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{setTheme(b.dataset.th);queueSave();me()});$('#snd').onchange=e=>{S.sound=e.target.checked;lsSet('bpz_snd',S.sound?'1':'0');beep('ok')};$('#so').onclick=signOut;$('#offl').onclick=saveOffline}
+async function saveOffline(){const m=$('#offm'),b=$('#offl');b.disabled=true;const L=(S.lessons||[]).filter(l=>l.status!=='draft'&&l.kind!=='bank');let n=0,imgs=new Set();
+  try{for(const f of ['c7','c8','c9','m7','m8','m9'])await fetch('/figs/'+f+'.json').catch(()=>{})}catch(e){}
+  for(const l of L){n++;if(n%5===0||n===L.length)m.textContent='Saving lesson '+n+' of '+L.length+'…';const r=await api('lessonGet',{id:l.id});if(!r.ok||r.offline){m.textContent='Stopped. Check your internet and try again.';b.disabled=false;return}
+    JSON.stringify(r.lesson).replace(/\[\[img:([a-z0-9]+)/gi,(x,id)=>{imgs.add(id);return x})}
+  let k=0;for(const id of imgs){k++;if(k%5===0)m.textContent='Saving pictures '+k+' of '+imgs.size+'…';await api('imgGet',{id})}
+  m.textContent='✓ Saved '+L.length+' lessons'+(imgs.size?' and '+imgs.size+' pictures':'')+'. You can read them without internet.';b.disabled=false}
 
 /* =============== administrator =============== */
 let ADM_TAB='lessons',ADM_F={sub:'',lv:'',q:'',open:{},last:'',addOpen:false};
@@ -1402,18 +1438,21 @@ async function adminAsgSubs(ap,aid,back){
   const r=await api('asgSubs',{aid});if(!r.ok){ap.innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
   const a=r.assignment,SN={submitted:'Waiting to be marked',marked:'Marked',returned:'Returned'};
   ap.innerHTML=`<div class="panel"><button class="btn sm" id="bk">← Back</button><h3 style="margin-top:10px">${esc(a.title)} <span class="meta">${esc(subj(a.subject).title)} · out of ${a.max}</span></h3>
-  ${r.subs.map(s=>`<div class="ucard"><div><b>${nm_(s)}</b> <span class="badge ${s.status==='submitted'?'d':''}">${SN[s.status]}${s.status==='marked'?' '+s.score+'/'+a.max:''}</span>${s.late?' <span class="badge d">late</span>':''}<div class="meta">${s.na?s.na+' typed answer'+(s.na>1?'s':''):''}${s.na&&s.pages?' · ':''}${s.pages?s.pages+' page'+(s.pages>1?'s':''):''} · handed in ${fmtD(s.at)}</div></div><button class="btn sm ${s.status==='submitted'?'primary':''}" data-m="${esc(s.username)}">${s.status==='submitted'?'Mark':'View / change'}</button></div>`).join('')||'<p>Nothing handed in yet.</p>'}
+  ${r.subs.map(s=>`<div class="ucard"><div><b>${nm_(s)}</b> <span class="badge ${s.status==='submitted'?'d':''}">${SN[s.status]}${s.status==='marked'?' '+s.score+'/'+a.max:''}</span>${s.late?' <span class="badge d">late</span>':''}${s.added?` <span class="badge d">📎 ${s.added} new page${s.added===1?'':'s'}</span>`:''}${(r.drafts||[]).includes(s.username)?' <span class="badge">✏ marking in progress</span>':''}<div class="meta">${s.na?s.na+' typed answer'+(s.na>1?'s':''):''}${s.na&&s.pages?' · ':''}${s.pages?s.pages+' page'+(s.pages>1?'s':''):''} · handed in ${fmtD(s.at)}</div></div><button class="btn sm ${s.status==='submitted'?'primary':''}" data-m="${esc(s.username)}">${s.status==='submitted'?'Mark':'View / change'}</button></div>`).join('')||'<p>Nothing handed in yet.</p>'}
   ${r.missing.length?`<details style="margin-top:12px"><summary><b>Not handed in yet (${r.missing.length})</b></summary><p class="meta">${r.missing.map(m=>esc(m.fullName||m.username)).join(', ')}</p></details>`:''}</div>`;
-  $('#bk').onclick=back;ap.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>adminMark(ap,aid,b.dataset.m,()=>adminAsgSubs(ap,aid,back)))}
+  $('#bk').onclick=back;const pf0=document.createElement('div');pf0.className='actions';pf0.innerHTML='<button class="btn sm" id="pfo">📴 Save these scripts for offline marking</button><span class="meta" id="pfm"></span>';ap.querySelector('.panel').appendChild(pf0);
+  $('#pfo').onclick=async()=>{const todo=r.subs.filter(x=>x.status!=='returned'),m=$('#pfm');let n=0;for(const x of todo){n++;m.textContent='Saving '+n+' of '+todo.length+'…';const g=await api('asgSubGet',{aid,username:x.username});if(!g.ok){m.textContent=g.error||'Could not save. Check your internet.';return}for(let i=0;i<(g.np||0);i++){m.textContent='Saving '+n+' of '+todo.length+' · page '+(i+1)+' of '+g.np;const p=await api('asgSubGet',{aid,username:x.username,i});if(!p.ok||p.offline){m.textContent='Stopped. Check your internet.';return}}}m.textContent='✓ Saved. You can now mark these without internet. Your marks will be sent when you are back online.'};
+  ap.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>adminMark(ap,aid,b.dataset.m,()=>adminAsgSubs(ap,aid,back)))}
 /* ---- marking tools: drawing on the learner's pages (ticks, crosses, pen, notes) ---- */
 const ANN_COL={green:'#1a9e3f',red:'#d62828',blue:'#1d4ed8',black:'#111111',yellow:'#ffd60a'};
 function annDraw(ctx,W,H,shapes){
+  const k=W/800,lw=Math.max(1.4,2.2*k);/* about the width of an ordinary pen */
   for(const s of shapes||[]){ctx.save();ctx.strokeStyle=s.c;ctx.fillStyle=s.c;ctx.lineCap='round';ctx.lineJoin='round';
-    if(s.k==='p'||s.k==='h'){ctx.globalAlpha=s.k==='h'?.35:1;ctx.lineWidth=(s.w||3)*(W/800)*(s.k==='h'?4:1);ctx.beginPath();s.pts.forEach((q,i)=>i?ctx.lineTo(q[0]*W,q[1]*H):ctx.moveTo(q[0]*W,q[1]*H));if(s.pts.length===1)ctx.lineTo(s.pts[0][0]*W+.1,s.pts[0][1]*H);ctx.stroke()}
-    else{const x=s.x*W,y=s.y*H,u=W/800*14;ctx.lineWidth=Math.max(2,u*.45);
-      if(s.k==='t'){ctx.beginPath();ctx.moveTo(x-u,y);ctx.lineTo(x-u*.3,y+u*.9);ctx.lineTo(x+u*1.2,y-u*1.1);ctx.stroke();ctx.font='bold '+Math.round(u*1.6)+'px Arial';ctx.lineWidth=1;ctx.fillText(String(s.v),x+u*1.5,y+u*.6)}
+    if(s.k==='p'||s.k==='h'){ctx.globalAlpha=s.k==='h'?.35:1;ctx.lineWidth=s.k==='h'?11*k:lw;ctx.beginPath();s.pts.forEach((q,i)=>i?ctx.lineTo(q[0]*W,q[1]*H):ctx.moveTo(q[0]*W,q[1]*H));if(s.pts.length===1)ctx.lineTo(s.pts[0][0]*W+.1,s.pts[0][1]*H);ctx.stroke()}
+    else{const x=s.x*W,y=s.y*H,u=9*k;ctx.lineWidth=lw;
+      if(s.k==='t'){ctx.beginPath();ctx.moveTo(x-u,y);ctx.lineTo(x-u*.3,y+u*.9);ctx.lineTo(x+u*1.2,y-u*1.1);ctx.stroke();ctx.font=Math.round(u*1.5)+'px Arial';ctx.lineWidth=1;ctx.fillText(String(s.v),x+u*1.5,y+u*.6)}
       else if(s.k==='x'){ctx.beginPath();ctx.moveTo(x-u,y-u);ctx.lineTo(x+u,y+u);ctx.moveTo(x+u,y-u);ctx.lineTo(x-u,y+u);ctx.stroke()}
-      else if(s.k==='n'){ctx.font='bold '+Math.round(u*1.5)+'px Arial';ctx.lineWidth=Math.max(2,u*.35);ctx.strokeStyle='#fff';ctx.strokeText(s.s,x,y);ctx.fillText(s.s,x,y)}}
+      else if(s.k==='n'){ctx.font='bold '+Math.round(u*1.5)+'px Arial';ctx.lineWidth=Math.max(2,u*.3);ctx.strokeStyle='#fff';ctx.strokeText(s.s,x,y);ctx.fillText(s.s,x,y)}}
     ctx.restore()}}
 async function annotatedUrl(dataUrl,shapes){const im=new Image();im.src=dataUrl;await im.decode();const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.drawImage(im,0,0);annDraw(g,c.width,c.height,shapes);return c.toDataURL('image/jpeg',.8)}
 function tickSum(anno){let t=0;Object.values(anno||{}).forEach(a=>(a||[]).forEach(s=>{if(s.k==='t')t+=+s.v||0}));return t}
@@ -1441,50 +1480,76 @@ function pageView(host,src,shapes,opt){
   host.querySelector('[data-zm]').oninput=e=>{inner.style.width=(+e.target.value*100)+'%'};
   return{redraw}}
 const MARK_STEPS=m=>{const o=[];for(let v=0;v<=m+1e-9;v+=.5)o.push(v);return o};
+let markTimer=null;
 async function adminMark(ap,aid,u,backList){
+  if(markTimer){clearInterval(markTimer);markTimer=null}
   backList=backList||(()=>adminAsgSubs(ap,aid));
   const r=await api('asgSubGet',{aid,username:u});if(!r.ok){ap.innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
   const a=r.assignment,s=r.sub,ans=r.ans||{},QUICK=['Well done!','Good effort. Check your working.','Show all your steps.','Check your spelling.','Please redo this question.','Neat work!'];
-  const qs=a.blocks.filter(b=>b.k==='q'),perQ=qs.some(q=>q.marks>0),done=s.status==='marked',anno=r.anno||{};
-  const QM={},QF={...(s.qf||{})};if(done&&s.qm)Object.assign(QM,s.qm);let dirty=false;
+  const qs=a.blocks.filter(b=>b.k==='q'),perQ=qs.some(q=>q.marks>0),done=s.status==='marked',anno=r.anno||{},np=r.np||0,LK='bpz_mk_'+aid+'_'+u;
+  /* where marking stopped last time: the newest of the saved draft on the server and the copy on this device */
+  let dr=r.draft,loc=null;try{loc=JSON.parse(lsGet(LK)||'null')}catch(e){}if(loc&&(!dr||loc.at>dr.at))dr=loc;
+  const QM={},QF={...(s.qf||{})};let src=perQ?'q':'t',manual=false,fbInit=s.feedback||'',scInit=done?s.score:'';
+  if(done&&s.qm)Object.assign(QM,s.qm);
+  if(dr&&(!done||dr.at>(s.markedAt||0))){Object.assign(QM,dr.qm||{});Object.assign(QF,dr.qf||{});fbInit=dr.feedback||fbInit;if(dr.score!==''&&dr.score!=null){scInit=dr.score;manual=true}src=dr.src||src;Object.keys(dr.anno||{}).forEach(k=>{anno[k]=dr.anno[k]})}
+  else if(done&&!perQ&&s.score!=null)manual=true;
+  let dirty=false;const resumed=!!(dr&&(!done||dr.at>(s.markedAt||0)));
   const stOf=q=>!(q.id in QM)?'':QM[q.id]>=q.marks?'full':QM[q.id]<=0?'zero':'part';
   const mkCard=b=>`<div class="mq" data-card="${esc(b.id)}"><div class="rich"><b>${esc(b.label)}</b> ${rich(b.text)}${b.marks?` <span class="mk">[${b.marks}]</span>`:''}</div><div class="ansbox">${ans[b.id]?esc(ans[b.id]).replace(/\n/g,'<br>'):'<i class="hint">(no typed answer)</i>'}</div>${b.id in a.scheme?`<details><summary class="meta">Model answer</summary><div class="rich">${rich(a.scheme[b.id])}</div></details>`:''}
     ${b.marks>0?`<div class="mrow"><button type="button" class="mb good" data-full="${esc(b.id)}" aria-label="Correct, full marks">✔ Correct (${b.marks})</button><button type="button" class="mb bad" data-zero="${esc(b.id)}" aria-label="Wrong, zero">✘ Wrong (0)</button><span class="meta">or choose the marks:</span>${b.marks<=10?`<span class="chips2">${MARK_STEPS(b.marks).map(v=>`<button type="button" class="mc" data-q="${esc(b.id)}" data-v="${v}">${v}</button>`).join('')}</span>`:`<span class="stepper"><button type="button" data-st="${esc(b.id)}|-.5">−</button><input type="number" min="0" max="${b.marks}" step="0.5" data-qi="${esc(b.id)}"><button type="button" data-st="${esc(b.id)}|.5">+</button></span>`}<span class="qv" data-qv="${esc(b.id)}"></span></div>`:''}
     <label class="f">Comment<input data-qf="${esc(b.id)}" value="${esc(QF[b.id]||'')}"></label></div>`;
   const body=a.blocks.length?a.blocks.map(b=>b.k==='sec'?`<h4 class="psec">${esc(b.label)} ${esc(b.text||'')}</h4>`:b.k==='t'?`<div class="rich">${rich(b.text)}</div>`:mkCard(b)).join(''):(ans.all?`<div class="ansbox">${esc(ans.all).replace(/\n/g,'<br>')}</div>`:'');
   ap.innerHTML=`<div class="panel"><button class="btn sm" id="bk">← Back to the list</button><h3 style="margin-top:10px">${nm_({fullName:s.fullName,username:s.username})} · ${esc(a.title)}</h3>${s.took?`<p class="meta">Time used: ${Math.round(s.took/60)} min${s.over?' · <b>handed in after the time</b>':''}</p>`:''}
-  <div class="totbar" id="tb" role="status"><div><b id="tot">0</b> <span>/ ${a.max}</span><div class="meta" id="tsub"></div></div><div class="bar"><i id="tbar"></i></div><button class="btn good" id="sv2">Save mark</button></div>
+  ${resumed?`<div class="msg okm">✏ Continuing where you stopped (saved ${ago(dr.at)}).</div>`:''}
+  ${s.added&&done?`<div class="msg err" style="background:#fff3cd;color:#7a4b00">📎 The learner added ${s.added} new page${s.added===1?'':'s'} after you marked this. They are labelled NEW below. Your earlier marks are kept.</div>`:''}
+  ${perQ&&np?`<div class="f"><b>Total comes from</b><div class="seg" role="radiogroup" aria-label="Total comes from"><label><input type="radio" name="src" value="q"> Question marks</label><label><input type="radio" name="src" value="t"> Ticks on the pages</label><label><input type="radio" name="src" value="qt"> Both added</label></div></div>`:''}
   ${body}
-  ${s.cleared&&!r.pages.length?'<p class="hint">📷 The photos of this work were removed to save space. Answers and marks are kept.</p>':''}
-  ${r.pages.length?`<h4>Learner's written work <span class="meta">· marks on the pages: <b id="ts">0</b></span></h4><p class="hint">Use the tools above each page: ✔ gives the marks you pick, ✘ for wrong, pen, highlighter or a note. Ticks with marks are added up for you.</p><div id="pgs">${r.pages.map((d,i)=>`<div class="pgbox" data-pgbox="${i}"></div>`).join('')}</div>
+  ${s.cleared&&!np?'<p class="hint">📷 The photos of this work were removed to save space. Answers and marks are kept.</p>':''}
+  ${np?`<h4>Learner's written work <span class="meta">· ${np} page${np===1?'':'s'} · ticks on the pages add up to <b id="ts">0</b></span></h4><p class="hint">Use the tools above each page: ✔ gives the marks you pick, ✘ for wrong, pen, highlighter or a note. Ticks with marks are added up for you.</p><div id="pgs"></div>
   <div class="actions"><button class="btn sm" id="rmph">🗑 Remove photos only (keep marks and answers)</button>${s.status==='marked'&&!s.dl?'<span class="meta">The learner has not downloaded this script yet.</span>':''}</div>`:''}
-  ${perQ?'':`<div class="two" style="margin-top:14px"><label class="f">Score (out of ${a.max}, halves allowed)<input id="sc" type="number" min="0" max="${a.max}" step="0.5" value="${done?s.score:''}"></label>${r.pages.length?`<div class="f">From the ticks<div><button class="btn sm" id="usesum" type="button">Use the ticks total (<span id="ts2">0</span>) as the score</button></div></div>`:''}</div>`}
+  ${perQ?'':`<div class="two" style="margin-top:14px"><label class="f">Score (out of ${a.max}, halves allowed)<input id="sc" type="number" min="0" max="${a.max}" step="0.5" value="${scInit}"></label>${np?'<div class="f">The score follows the ticks you make on the pages until you type a score yourself.</div>':''}</div>`}
   <div class="f" style="margin-top:10px">Quick comments<div class="chips" style="margin-top:6px">${QUICK.map(q=>`<button type="button" class="cchip pick" data-qc="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>
-  <label class="f">Overall feedback for the learner<textarea id="fb" style="min-height:100px">${esc(s.feedback||'')}</textarea></label>
-  <div class="actions"><button class="btn primary" id="sv">Save mark</button><button class="btn good" id="svn">Save &amp; mark next</button><button class="btn" id="rt">↩ Return for resubmission</button><button class="btn danger" id="dl">Delete submission</button></div><div id="mm"></div></div>`;
-  const paint=()=>{let t=0,n=0;qs.forEach(q=>{if(q.marks>0&&q.id in QM){t+=QM[q.id];n++}const card=ap.querySelector(`[data-card="${q.id}"]`);if(card){const c=stOf(q);card.className='mq '+c;card.querySelectorAll('.mc').forEach(b=>{const v=+b.dataset.v;b.classList.toggle('on',q.id in QM&&QM[q.id]===v);b.classList.toggle('g',v>=q.marks);b.classList.toggle('r',v===0)});const qv=card.querySelector('.qv');if(qv)qv.innerHTML=q.id in QM?(c==='full'?'<b class="gok">✔ '+QM[q.id]+'/'+q.marks+'</b>':c==='zero'?'<b class="rbad">✘ 0/'+q.marks+'</b>':'<b class="amb">'+QM[q.id]+'/'+q.marks+'</b>'):'<span class="meta">not marked yet</span>';const inp=card.querySelector('[data-qi]');if(inp&&document.activeElement!==inp)inp.value=q.id in QM?QM[q.id]:''}});
-    const tm=qs.filter(q=>q.marks>0).length;if(perQ){$('#tot').textContent=t;$('#tsub').textContent=n+' of '+tm+' question'+(tm===1?'':'s')+' marked'+(n<tm?' · '+(tm-n)+' still to mark':' · all marked');$('#tbar').style.width=Math.min(100,a.max?t/a.max*100:0)+'%'}else{const v=$('#sc').value;$('#tot').textContent=v===''?0:+v;$('#tsub').textContent='Type the score below'+(r.pages.length?' or use the ticks total':'');$('#tbar').style.width=Math.min(100,a.max&&v!==''?v/a.max*100:0)+'%'}
-    const ts=tickSum(anno);const e1=$('#ts'),e2=$('#ts2');if(e1)e1.textContent=ts;if(e2)e2.textContent=ts;dirty=true};
+  <label class="f">Overall feedback for the learner<textarea id="fb" style="min-height:100px">${esc(fbInit)}</textarea></label>
+  <div class="actions"><button class="btn primary" id="sv">Finish &amp; save mark</button><button class="btn good" id="svn">Finish &amp; mark next</button><button class="btn" id="rt">↩ Return for resubmission</button><button class="btn danger" id="dl">Delete submission</button></div><div id="mm"></div></div><div style="height:96px"></div>
+  <div class="totbar" id="tb" role="status"><div class="tt"><b id="tot">0</b> <span>/ ${a.max}</span><div class="meta" id="tsub"></div></div><div class="bar"><i id="tbar"></i></div><div class="meta" id="svst"></div><button class="btn" id="sdr">💾 Save progress</button><button class="btn good" id="sv2">Finish &amp; save</button></div>`;
+  ap.querySelectorAll('input[name=src]').forEach(i=>{i.checked=i.value===src;i.onchange=()=>{src=i.value;paint()}});
+  const tsum=()=>tickSum(anno),qsum=()=>qs.reduce((t,q)=>t+(q.marks>0&&q.id in QM?QM[q.id]:0),0);
+  const total=()=>perQ?(src==='q'?qsum():src==='t'?tsum():qsum()+tsum()):(manual?(+$('#sc').value||0):tsum());
+  const paint=()=>{const n=qs.filter(q=>q.marks>0&&q.id in QM).length,tm=qs.filter(q=>q.marks>0).length;
+    qs.forEach(q=>{const card=ap.querySelector(`[data-card="${q.id}"]`);if(!card)return;const c=stOf(q);card.className='mq '+c;card.querySelectorAll('.mc').forEach(b=>{const v=+b.dataset.v;b.classList.toggle('on',q.id in QM&&QM[q.id]===v);b.classList.toggle('g',v>=q.marks);b.classList.toggle('r',v===0)});const qv=card.querySelector('.qv');if(qv)qv.innerHTML=q.id in QM?(c==='full'?'<b class="gok">✔ '+QM[q.id]+'/'+q.marks+'</b>':c==='zero'?'<b class="rbad">✘ 0/'+q.marks+'</b>':'<b class="amb">'+QM[q.id]+'/'+q.marks+'</b>'):'<span class="meta">not marked yet</span>';const inp=card.querySelector('[data-qi]');if(inp&&document.activeElement!==inp)inp.value=q.id in QM?QM[q.id]:''});
+    if(!perQ&&!manual&&$('#sc'))$('#sc').value=tsum()||'';
+    const t=total(),over=t>a.max;$('#tot').textContent=t;$('#tot').style.color=over?'#d62828':'';$('#tbar').style.width=Math.min(100,a.max?t/a.max*100:0)+'%';$('#tbar').style.background=over?'#d62828':'';
+    $('#tsub').textContent=over?'More than the maximum. Please check.':perQ?(src==='t'?'Ticks on the pages':n+' of '+tm+' question'+(tm===1?'':'s')+' marked'+(src==='qt'?' + ticks '+tsum():'')+(n<tm&&src!=='t'?' · '+(tm-n)+' to go':'')):(manual?'Score typed by you':'Adding up your ticks');
+    const e1=$('#ts');if(e1)e1.textContent=tsum();dirty=true;sched()};
   ap.querySelectorAll('[data-full]').forEach(b=>b.onclick=()=>{const q=qs.find(x=>x.id===b.dataset.full);QM[q.id]=q.marks;paint()});
   ap.querySelectorAll('[data-zero]').forEach(b=>b.onclick=()=>{QM[b.dataset.zero]=0;paint()});
   ap.querySelectorAll('.mc').forEach(b=>b.onclick=()=>{QM[b.dataset.q]=+b.dataset.v;paint()});
   ap.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const[id,d]=b.dataset.st.split('|'),q=qs.find(x=>x.id===id);QM[id]=Math.max(0,Math.min(q.marks,(QM[id]||0)+ +d));paint()});
   ap.querySelectorAll('[data-qi]').forEach(i=>i.oninput=()=>{const q=qs.find(x=>x.id===i.dataset.qi),v=Math.round(+i.value*2)/2;if(i.value===''){delete QM[q.id]}else QM[q.id]=Math.max(0,Math.min(q.marks,v||0));paint()});
-  ap.querySelectorAll('[data-qf]').forEach(i=>i.oninput=()=>{QF[i.dataset.qf]=i.value});
-  const sc=$('#sc');if(sc)sc.oninput=paint;const us=$('#usesum');if(us)us.onclick=()=>{$('#sc').value=Math.min(a.max,tickSum(anno));paint()};
-  /* pages with the marking tools */
-  const views=[];ap.querySelectorAll('[data-pgbox]').forEach(el=>{const i=+el.dataset.pgbox;anno[i]=anno[i]||[];views.push(pageView(el,r.pages[i],anno[i],{edit:true,alt:'Page '+(i+1),change:paint}));el.insertAdjacentHTML('afterbegin',`<div class="meta" style="margin-top:10px"><b>Page ${i+1} of ${r.pages.length}</b></div>`)});
-  const ctx=()=>{const o={aid,username:u,feedback:$('#fb').value};if(perQ){o.qm={};o.qf={};qs.forEach(q=>{if(q.marks>0&&q.id in QM)o.qm[q.id]=QM[q.id]});Object.entries(QF).forEach(([k,v])=>{if(String(v).trim())o.qf[k]=v})}else o.score=$('#sc').value;return o},say=(m,ok)=>{$('#mm').innerHTML=`<div class="msg ${ok?'okm':'err'}">${esc(m)}</div>`;$('#mm').scrollIntoView({block:'nearest'})};
-  $('#bk').onclick=()=>{if(dirty&&!confirm('Leave without saving?'))return;backList()};
-  ap.querySelectorAll('[data-qc]').forEach(b=>b.onclick=()=>{const t=$('#fb');t.value=(t.value?t.value.replace(/\s+$/,'')+'\n':'')+b.dataset.qc});
+  ap.querySelectorAll('[data-qf]').forEach(i=>i.oninput=()=>{QF[i.dataset.qf]=i.value;dirty=true;sched()});
+  const sc=$('#sc');if(sc)sc.oninput=()=>{manual=sc.value!=='';paint()};$('#fb').oninput=()=>{dirty=true;sched()};
+  /* pages with the marking tools (fetched as they scroll into view) */
+  const NEWN=done||true?(s.added||0):0;
+  if(np)lazyPages($('#pgs'),np,async i=>{const x=await api('asgSubGet',{aid,username:u,i});return x&&x.ok?x.d:''},anno,(el,i,d)=>{anno[i]=anno[i]||[];const box=document.createElement('div');el.appendChild(box);pageView(box,d,anno[i],{edit:true,alt:'Page '+(i+1),change:paint});if(NEWN&&i>=np-NEWN)el.querySelector('.meta b').insertAdjacentHTML('afterend',' <span class="badge d">NEW</span>')});
+  const collect=()=>({aid,username:u,qm:{...QM},qf:Object.fromEntries(Object.entries(QF).filter(([,v])=>String(v).trim())),feedback:$('#fb').value,score:$('#sc')?$('#sc').value:'',src,anno});
+  let saving=false,stmr=null;const sched=()=>{clearTimeout(stmr);stmr=setTimeout(()=>saveDraft(true),6000)};
+  const saveDraft=async(quiet)=>{if(saving||!document.body.contains($('#tb')))return;saving=true;const d=collect();d.at=Date.now();lsSet(LK,JSON.stringify(d));const x=await api('asgDraft',d);saving=false;const st=$('#svst');if(st)st.textContent=x.queued?'📴 Saved on this device':x.ok?'✓ Progress saved '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'⚠ '+(x.error||'Not saved');if(x.ok){dirty=false;if(!quiet)toast(x.queued?'Saved on this device. It will upload when you are back online.':'Progress saved. You can carry on later.',4000)}else if(!quiet)toast(x.error||'Could not save',5000)};
+  markTimer=setInterval(()=>{if(!document.body.contains($('#tb'))){clearInterval(markTimer);markTimer=null}else if(dirty)saveDraft(true)},25000);
+  const say=(m,ok)=>{$('#mm').innerHTML=`<div class="msg ${ok?'okm':'err'}">${esc(m)}</div>`;$('#mm').scrollIntoView({block:'nearest'})};
+  const leave=async()=>{clearTimeout(stmr);if(dirty)await saveDraft(true);clearInterval(markTimer);markTimer=null;backList()};
+  $('#bk').onclick=leave;$('#sdr').onclick=()=>saveDraft(false);
+  ap.querySelectorAll('[data-qc]').forEach(b=>b.onclick=()=>{const t=$('#fb');t.value=(t.value?t.value.replace(/\s+$/,'')+'\n':'')+b.dataset.qc;dirty=true;sched()});
   const rp=$('#rmph');if(rp)rp.onclick=async()=>{if(!confirm(s.status==='marked'&&!s.dl?'This learner has not downloaded the script yet. Remove the photos anyway? Marks and typed answers stay.':'Remove the photos only? Marks and typed answers stay.'))return;const x=await api('photosClear',{scope:'one',aid,username:u});toast(x.ok?'Photos removed':x.error);adminMark(ap,aid,u,backList)};
-  const save=async next=>{if(!perQ&&$('#sc').value==='')return say('Enter a score first.');
-    if(perQ){const un=qs.filter(q=>q.marks>0&&!(q.id in QM));if(un.length&&!confirm(un.length+' question'+(un.length===1?' is':'s are')+' not marked yet and will count as 0. Save anyway?'))return}
-    if(r.pages.length){const x=await api('asgAnno',{aid,username:u,pages:anno});if(!x.ok)return say(x.error)}
-    const x=await api('asgMark',ctx());if(!x.ok)return say(x.error);dirty=false;toast('Mark saved: '+x.score+'/'+a.max);if(next){const l=await api('asgSubs',{aid}),n=l.ok&&l.subs.find(z=>z.status==='submitted');if(n)return adminMark(ap,aid,n.username,backList);toast('That was the last one waiting.')}backList()};
-  $('#sv').onclick=()=>save(false);$('#sv2').onclick=()=>save(false);$('#svn').onclick=()=>save(true);
-  $('#rt').onclick=async()=>{if(!confirm('Send this back so the learner can hand it in again?'))return;const x=await api('asgReturn',ctx());if(!x.ok)return say(x.error);toast('Returned');backList()};
-  $('#dl').onclick=async()=>{if(!confirm("Delete this learner's submission and mark?"))return;const x=await api('asgSubDelete',{aid,username:u});if(!x.ok)return say(x.error);toast('Deleted');backList()};
+  const finish=async next=>{const t=total();if(t>a.max)return say('The total ('+t+') is more than the maximum ('+a.max+'). Please check the marks.');if(!perQ&&$('#sc').value==='')return say('Enter a score first.');
+    if(perQ&&src!=='t'){const un=qs.filter(q=>q.marks>0&&!(q.id in QM));if(un.length&&!confirm(un.length+' question'+(un.length===1?' is':'s are')+' not marked yet and will count as 0. Save anyway?'))return}
+    clearTimeout(stmr);if(np){const x=await api('asgAnno',{aid,username:u,pages:anno});if(!x.ok)return say(x.error)}
+    const o={aid,username:u,feedback:$('#fb').value};if(perQ){o.qm=src==='t'?{}:{...QM};o.qf=Object.fromEntries(Object.entries(QF).filter(([,v])=>String(v).trim()));o.bonus=src==='q'?0:tsum()}else o.score=$('#sc').value;
+    const x=await api('asgMark',o);if(!x.ok)return say(x.error);dirty=false;lsSet(LK,null);clearInterval(markTimer);markTimer=null;
+    if(x.queued){toast('Saved on this device. The mark will be sent when you are back online.',6000);return backList()}
+    toast('Mark saved: '+x.score+'/'+a.max);if(next){const l=await api('asgSubs',{aid}),n=l.ok&&l.subs.find(z=>z.status==='submitted'&&z.username!==u);if(n)return adminMark(ap,aid,n.username,backList);toast('That was the last one waiting.')}backList()};
+  $('#sv').onclick=()=>finish(false);$('#sv2').onclick=()=>finish(false);$('#svn').onclick=()=>finish(true);
+  $('#rt').onclick=async()=>{if(!confirm('Send this back so the learner can hand it in again?'))return;const x=await api('asgReturn',collect());if(!x.ok)return say(x.error);lsSet(LK,null);toast('Returned');backList()};
+  $('#dl').onclick=async()=>{if(!confirm("Delete this learner's submission and mark?"))return;const x=await api('asgSubDelete',{aid,username:u});if(!x.ok)return say(x.error);lsSet(LK,null);toast('Deleted');backList()};
   paint();dirty=false}
 /* ---- Paper 1 upload helpers: answer keys and PDF layouts ---- */
 function splitKey(text){
@@ -1500,6 +1565,11 @@ function prepPaper1(text){
   const res=[];let qn=null,seen=false;const close=()=>{if(qn!=null&&!seen&&key[qn])res.push('Answer: '+key[qn])};
   out.forEach(l=>{const m=l.trim().match(/^(\d{1,3})[.)]\s+\S/);if(m){close();qn=m[1];seen=false}else if(/^(answer|ans)\s*[:=]/i.test(l.trim()))seen=true;res.push(l)});close();
   return res.join('\n')}
+/* ---- long scripts: pages are fetched and drawn only when they come into view ---- */
+function lazyPages(host,n,getPage,anno,mk){/* mk(box,i,data) draws one page */
+  host.innerHTML=Array.from({length:n},(_,i)=>`<div class="pgbox lz" data-i="${i}" style="min-height:240px"><div class="meta" style="margin-top:10px"><b>Page ${i+1} of ${n}</b></div></div>`).join('');
+  const go=async el=>{if(el.dataset.done)return;el.dataset.done='1';const i=+el.dataset.i,d=await getPage(i);if(!d){el.insertAdjacentHTML('beforeend','<p class="hint">This page could not be loaded. Check your internet and open the script again.</p>');return}el.style.minHeight='';mk(el,i,d)};
+  if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);go(e.target)}}),{rootMargin:'900px'});host.querySelectorAll('.lz').forEach(el=>io.observe(el))}else host.querySelectorAll('.lz').forEach(go)}
 /* ---- learner: download / print the marked script ---- */
 async function scriptHtml(A,sub,scheme,pages){
   const qm=sub.qm||{},qf=sub.qf||{},ans=sub.ans||{},marked=sub.status==='marked',nl=t=>esc(t||'').replace(/\n/g,'<br>');
@@ -1545,22 +1615,36 @@ async function asgOpen(a,back){
     else if(lockedOut)stat.innerHTML=`<h3>⏰ Time is up</h3><p><b>The questions are locked.</b> Add photos of your written work if you need to, then press <b>Hand in</b>. After that you can read the questions and your answers again.</p>`;else stat.innerHTML=`<h3>Not handed in yet</h3>${A.closed?'<p class="hint">This is closed.</p>':'<p class="hint">Your answers are saved on this device while you work.</p>'}`};paintStatus();
   let lastTa=null;app.querySelectorAll('.qa').forEach(t=>{t.onfocus=()=>{lastTa=t};t.oninput=()=>{ans[t.dataset.q]=t.value;draft()}});
   app.querySelectorAll('[data-k]').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{const t=lastTa||app.querySelector('.qa');if(!t)return;const s=t.selectionStart??t.value.length,e=t.selectionEnd??s;t.value=t.value.slice(0,s)+b.dataset.k+t.value.slice(e);t.focus();t.selectionStart=t.selectionEnd=s+1;ans[t.dataset.q]=t.value;draft()}});
-  const up=$('#up'),paintUp=()=>{if(!up)return;const gal=pages.length?`<div class="thumbs">${pages.map((d,i)=>`<figure><img src="${d}" alt="Page ${i+1}"><figcaption>Page ${i+1} ${locked()?'':`<button class="link" data-rm="${i}">Remove</button>`}</figcaption></figure>`).join('')}</div>`:(locked()?'':'<p class="hint">No photos yet.</p>');
-    up.innerHTML=locked()?(pages.length?`<h3>Your photos${annoP?' with your teacher\'s marks':''}</h3>${annoP?pages.map((d,i)=>`<div data-av="${i}" class="pgbox"></div>`).join(''):gal}`:''):`<h3>${mode==='photo'?'Photos of your work':'Photos of written work (optional)'}</h3><p class="hint">Up to 5 pages. Take clear photos in good light, with the whole page in view.</p>${gal}<div class="actions"><label class="btn primary" style="cursor:pointer">📷 Take or choose photos<input type="file" id="pf" accept="image/*,.pdf,application/pdf" multiple hidden></label></div><div id="um"></div>`;
-    if(annoP&&locked())up.querySelectorAll('[data-av]').forEach(el=>{const i=+el.dataset.av;pageView(el,pages[i],annoP[i]||[],{edit:false,alt:'Page '+(i+1)})});
-    up.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{pages.splice(+b.dataset.rm,1);paintUp()});const pf=$('#pf');
-    if(pf)pf.onchange=async()=>{const um=$('#um');um.innerHTML='<div class="msg okm">Getting your pages ready…</div>';try{const add=await filesToPages([...pf.files],5-pages.length);if(!add.length)throw new Error('You already have 5 pages. Remove one first.');pages=pages.concat(add);paintUp()}catch(e){um.innerHTML=`<div class="msg err">${esc(e.message||'Could not read that file.')}</div>`}}};
-  if(sub&&sub.pages){const x=await api('asgPages',{aid:A.id});if(x.ok){pages=x.pages||[];annoP=x.anno||null}}paintUp();
+  let extra=[];const MAXP=40;
+  const up=$('#up'),thumbs=(list,rm)=>list.length?`<div class="thumbs">${list.map((d,i)=>`<figure><img src="${d}" alt="Page ${i+1}"><figcaption>Page ${i+1} <button class="link" data-${rm}="${i}">Remove</button></figcaption></figure>`).join('')}</div>`:'';
+  const picker=(id,label)=>`<div class="actions"><label class="btn primary" style="cursor:pointer">${label}<input type="file" id="${id}" accept="image/*,.pdf,application/pdf" multiple hidden></label></div>`;
+  const readFiles=async(inp,list,room,um)=>{um.innerHTML='<div class="msg okm">Getting your pages ready…</div>';try{const add=await filesToPages([...inp.files],room-list.length);if(!add.length)throw new Error('No more pages can be added.');um.innerHTML='';return add}catch(e){um.innerHTML=`<div class="msg err">${esc(e.message||'Could not read that file.')}</div>`;return[]}};
+  const paintUp=()=>{if(!up)return;
+    if(!sub){up.innerHTML=`<h3>${mode==='photo'?'Photos of your work':'Photos of written work (optional)'}</h3><p class="hint">You can add up to ${MAXP} pages. Take clear photos in good light, with the whole page in view. You can also choose a PDF.</p>${thumbs(pages,'rm')}${picker('pf','📷 Take or choose photos')}<div id="um"></div>${pages.length?`<p class="meta">${pages.length} page${pages.length===1?'':'s'} ready to send</p>`:''}`;
+      up.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{pages.splice(+b.dataset.rm,1);paintUp()});$('#pf').onchange=async()=>{const add=await readFiles($('#pf'),pages,MAXP,$('#um'));if(add.length){pages=pages.concat(add);paintUp()}};return}
+    const n=sub.pages||0,canAdd=!A.closed&&sub.status!=='returned'||(!A.closed&&sub.status==='returned');
+    up.innerHTML=`${n?`<h3>Your photos (${n} page${n===1?'':'s'})${annoP?' with your teacher\'s marks':''}</h3><div id="sp"></div>`:(sub.cleared?'<p class="hint">Your photos were removed by your teacher to save space.</p>':'')}${canAdd&&mode!=='typed'?`<div class="panel" style="margin-top:12px"><h3>➕ Add more pages</h3><p class="hint">Forgot a page? Add more. ${marked()?'Pages you add are shown to your teacher as new. ':''}You can have up to ${MAXP} pages in total.</p>${thumbs(extra,'rx')}${picker('pf2','📷 Take or choose more pages')}<div id="um2"></div>${extra.length?`<div class="actions"><button class="btn good" id="sendx">⬆ Send ${extra.length} more page${extra.length===1?'':'s'}</button></div>`:''}</div>`:''}`;
+    if(n)lazyPages($('#sp'),n,async i=>{const x=await api('asgPages',{aid:A.id,i});return x&&x.ok?x.d:''},annoP,(el,i,d)=>pageView(el,d,(annoP&&annoP[i])||[],{edit:false,alt:'Page '+(i+1)}));
+    up.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{extra.splice(+b.dataset.rx,1);paintUp()});const p2=$('#pf2');if(p2)p2.onchange=async()=>{const add=await readFiles(p2,extra,Math.max(0,MAXP-n),$('#um2'));if(add.length){extra=extra.concat(add);paintUp()}};
+    const sx=$('#sendx');if(sx)sx.onclick=async()=>{sx.disabled=true;const um=$('#um2');let q=false;for(let i=0;i<extra.length;i+=4){um.innerHTML=`<div class="msg okm">Sending pages ${i+1} to ${Math.min(i+4,extra.length)} of ${extra.length}…</div>`;const x=await api('asgAddPages',{aid:A.id,pages:extra.slice(i,i+4)});if(!x.ok){um.innerHTML=`<div class="msg err">${esc(x.error)}${i?' The first '+i+' page'+(i===1?' was':'s were')+' sent. Add the rest again.':''}</div>`;if(i){extra=extra.slice(i)}sx.disabled=false;return}if(x.queued)q=true}
+      toast(q?'Saved on this device. The pages will be sent when the internet is back.':'Pages added. Your teacher will see them.',5000);extra=[];if(q)return back();asgOpen(a,back)}};
+  if(sub&&sub.pages){const x=await api('asgPages',{aid:A.id});if(x.ok)annoP=x.anno||null}paintUp();
   if(sub&&sub.status!=='returned'){const box=document.createElement('div');box.className='panel';box.innerHTML=`<h3>📥 Keep a copy of your script</h3><p class="hint">${sub.cleared?'Your photos were removed to save space, but your answers and marks are still here. ':''}Download your script to keep it${marked()?' with your marks and comments':''}. ${marked()?'Your teacher may clear the photos later, so download it now.':''}</p><div class="actions"><button class="btn primary" id="dlh">⬇ Download my script</button><button class="btn" id="dlp">🖨 Print / save as PDF</button></div><div id="dlm"></div>`;const pn=app.querySelector('.paper');if(pn)pn.after(box);else $('#stat').after(box);
-    const build=async()=>{$('#dlm').innerHTML='<div class="msg okm">Preparing…</div>';const pg2=[];for(let i=0;i<pages.length;i++)pg2.push(annoP&&annoP[i]&&annoP[i].length?await annotatedUrl(pages[i],annoP[i]):pages[i]);const h=await scriptHtml(A,sub,scheme,pg2);$('#dlm').innerHTML='';if(marked())api('asgDl',{aid:A.id});return h};
+    const build=async()=>{$('#dlm').innerHTML='<div class="msg okm">Preparing…</div>';const pg2=[],tot=sub.pages||0;for(let i=0;i<tot;i++){$('#dlm').innerHTML=`<div class="msg okm">Preparing page ${i+1} of ${tot}…</div>`;const x=await api('asgPages',{aid:A.id,i});if(!x.ok||!x.d)continue;pg2.push(annoP&&annoP[i]&&annoP[i].length?await annotatedUrl(x.d,annoP[i]):x.d)}const h=await scriptHtml(A,sub,scheme,pg2);$('#dlm').innerHTML='';if(marked())api('asgDl',{aid:A.id});return h};
     $('#dlh').onclick=async()=>{const h=await build(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h],{type:'text/html'}));a.download=(A.title+' - '+(S.fullName||S.username)).replace(/[^A-Za-z0-9 _.-]+/g,'').trim().replace(/\s+/g,'-')+'.html';document.body.appendChild(a);a.click();a.remove()};
     $('#dlp').onclick=async()=>{const h=await build(),f=document.createElement('iframe');f.style.cssText='position:fixed;left:-9999px;width:800px;height:600px';document.body.appendChild(f);f.srcdoc=h;f.onload=()=>{setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)},400)}}}
   let busy=false;const lockOut=()=>{if(lockedOut||locked())return;lockedOut=true;clearInterval(timerId);app.querySelectorAll('.qa').forEach(t=>{ans[t.dataset.q]=t.value});draft();const pp=app.querySelector('.paper');if(pp)pp.style.display='none';const kb=app.querySelector('.kbd');if(kb)kb.style.display='none';const tm0=$('#tm');if(tm0){tm0.textContent='⏱ 0:00';tm0.classList.add('low')}paintStatus();window.scrollTo(0,0);toast('Time is up! The questions are locked. Hand in your work.',6000)};
-  const submit=async(auto)=>{if(busy)return;busy=true;clearInterval(timerId);const b=$('#send');if(b){b.disabled=true;b.textContent='Sending…'}
-    app.querySelectorAll('.qa').forEach(t=>{ans[t.dataset.q]=t.value});const x=await api('asgSubmit',{aid:A.id,ans,pages});busy=false;
-    if(!x.ok){$('#sm')&&($('#sm').innerHTML=`<div class="msg err">${esc(x.error)}</div>`);if(b){b.disabled=false;b.textContent='⬆ Hand in'}if(auto)toast(x.error,6000);return}
-    lsSet(dk,null);confetti();toast('Handed in! Your teacher will mark it.',5000);S.nt&&(S.nt.p2=S.nt.p2.filter(p=>p.id!==A.id));asgOpen(a,back)};
-  const sb=$('#send');if(sb)sb.onclick=()=>{if(!lockedOut&&!Object.values(ans).some(v=>String(v).trim())&&!pages.length)return $('#sm').innerHTML='<div class="msg err">Write at least one answer or add a photo first.</div>';submit(false)};
+  const submit=async(auto)=>{if(busy)return;busy=true;clearInterval(timerId);const b=$('#send'),say=m=>{const e=$('#sm');if(e)e.innerHTML=m};if(b){b.disabled=true;b.textContent='Sending…'}
+    app.querySelectorAll('.qa').forEach(t=>{ans[t.dataset.q]=t.value});
+    const fail=m=>{busy=false;say(`<div class="msg err">${esc(m)}</div>`);if(b){b.disabled=false;b.textContent='⬆ Hand in'}if(auto)toast(m,6000)};
+    let queued=false;const keep=!!(sub&&sub.pages>0);
+    let x=await api('asgSubmit',{aid:A.id,ans,pages:keep?[]:pages.slice(0,4),keep});if(!x.ok)return fail(x.error);if(x.queued)queued=true;
+    const rest=keep?pages:pages.slice(4);
+    for(let i=0;i<rest.length;i+=4){say(`<div class="msg okm">Sending pages ${(keep?0:4)+i+1} to ${(keep?0:4)+Math.min(i+4,rest.length)} of ${(keep?0:4)+rest.length}…</div>`);x=await api('asgAddPages',{aid:A.id,pages:rest.slice(i,i+4)});if(!x.ok)return fail('Your answers were handed in, but some pages did not upload: '+x.error+' Open the work again and add the missing pages.');if(x.queued)queued=true}
+    busy=false;lsSet(dk,null);confetti();
+    if(queued){toast('Saved on this device. It will be handed in automatically when the internet is back.',7000);return back()}
+    toast('Handed in! Your teacher will mark it.',5000);S.nt&&(S.nt.p2=S.nt.p2.filter(p=>p.id!==A.id));asgOpen(a,back)};
+  const sb=$('#send');if(sb)sb.onclick=()=>{if(!lockedOut&&!Object.values(ans).some(v=>String(v).trim())&&!pages.length&&!(sub&&sub.pages))return $('#sm').innerHTML='<div class="msg err">Write at least one answer or add a photo first.</div>';submit(false)};
   const tm=$('#tm');if(tm&&r.started&&!lockedOut){const end=Date.now()+(r.left||0)*1000,tick=()=>{const left=Math.max(0,Math.round((end-Date.now())/1000));tm.textContent='⏱ '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');tm.classList.toggle('low',left<=300);if(left<=0){clearInterval(timerId);lockOut()}};tick();timerId=setInterval(tick,1000)}
   if(lockedOut){const pp=app.querySelector('.paper');if(pp)pp.style.display='none';const kb=app.querySelector('.kbd');if(kb)kb.style.display='none'}
   if(marked()&&!sub.seen){api('asgSeen',{aid:A.id});sub.seen=true;if(S.nt){const k=A.type==='paper'?'p':'hw';S.nt.marks[k]=Math.max(0,(S.nt.marks[k]||0)-1);S.nt.homework=S.nt.hw.length+(S.nt.marks.hw||0);S.nt.exams=S.nt.p1.length+S.nt.p2.length+(S.nt.marks.p||0)}}}

@@ -1,4 +1,4 @@
-const APP_VERSION='v1.13.1',APP_NAME='BECE Prep Zone';
+const APP_VERSION='v1.14.0',APP_NAME='BECE Prep Zone';
 const LIBS={mammoth:['/vendor/mammoth.browser.min.js'],pdf:['/vendor/pdf.min.js'],worker:['/vendor/pdf.worker.min.js']};
 const DECO={sci:['⚗️','🧪','🔭','⚛️','🧬','🌱','💡','🔬'],math:['➕','➗','✖️','📐','🔢','📏','🧮','⭐'],ga:['🥁','🎶','📖','✍️','🌍','🎵','🪘','⭐'],comp:['💻','🖱️','⌨️','🤖','💡','📡','🧩','⭐'],home:['⭐','🚀','🌈','📚','🎈','✨','🧠','🏆']};
 const deco=(k,soft)=>`<div class="deco${soft?' soft':''}" aria-hidden="true">${(DECO[k]||DECO.home).map(e=>`<i>${e}</i>`).join('')}</div>`;
@@ -13,11 +13,38 @@ const OLDTH={sunny:'kente',candy:'sankofa',ocean:'ewe',jungle:'asante'},normTh=t
 const devId=()=>{let d=lsGet('bpz_dev');if(!d){d=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');lsSet('bpz_dev',d)}return d};
 const logoB=(c)=>`<span class="logob ${c||''}"><img src="/logo.webp" alt="BECE Prep Zone logo" decoding="async"></span>`;
 function setTheme(t){t=normTh(t);S.theme=t;document.documentElement.dataset.theme=t;lsSet('bpz_th',t)}setTheme(S.theme);
+/* ---- offline support: saved copies of what was opened + a queue of work to send when the internet is back ---- */
+const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{try{const r=indexedDB.open('bpz',1);r.onupgradeneeded=()=>{r.result.createObjectStore('c');r.result.createObjectStore('o')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}));
+  const tx=async(st,mode,f)=>{const d=await open();return new Promise((res,rej)=>{const t=d.transaction(st,mode),q=f(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
+  return{get:(s,k)=>tx(s,'readonly',o=>o.get(k)).catch(()=>undefined),set:(s,k,v)=>tx(s,'readwrite',o=>o.put(v,k)).catch(()=>{}),del:(s,k)=>tx(s,'readwrite',o=>o.delete(k)).catch(()=>{}),clear:s=>tx(s,'readwrite',o=>o.clear()).catch(()=>{}),
+    all:s=>new Promise(async res=>{try{const d=await open(),o=d.transaction(s,'readonly').objectStore(s),out=[],c=o.openCursor();c.onsuccess=()=>{const x=c.result;if(x){out.push({k:x.key,v:x.value});x.continue()}else res(out)};c.onerror=()=>res(out)}catch(e){res([])}})}})();
+const RC=new Set(['me','lessonList','lessonGet','subjectQs','examList','examQs','imgGet','asgList','asgGet','asgPages','notice','asgAdminList','asgSubs','asgSubGet','asgAdminGet','listUsers']);
+const OBC=new Set(['saveState','asgSubmit','asgDraft','asgMark','asgAnno']),OBA=new Set(['asgAddPages','noticeSeen','asgSeen','asgDl']);
+const whoami=()=>S.username||lsGet('bpz_u')||'';
+const ckey=(action,body)=>(action==='me'?'t'+String(S.token).slice(-14):whoami())+'|'+action+'|'+JSON.stringify(body);
+function offBar(){let b=document.getElementById('offb');if(!b){b=document.createElement('div');b.id='offb';b.setAttribute('role','status');document.body.appendChild(b)}return b}
+async function showOff(){const n=(await idb.all('o')).filter(x=>x.v.u===whoami()).length;const b=offBar();b.className=(S.offline||n)?'on':'';b.textContent=S.offline?'📴 No internet. Showing saved copies'+(n?' · '+n+' item'+(n===1?'':'s')+' will be sent later':''):(n?'⏫ Sending '+n+' saved item'+(n===1?'':'s')+'…':'')}
+async function rawApi(action,body,ms){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms||30000);try{const r=await fetch('/api',{method:'POST',signal:ac.signal,headers:{'content-type':'application/json',...(S.token?{authorization:'Bearer '+S.token}:{})},body:JSON.stringify({action,...body})});const j=await r.json().catch(()=>({ok:false,error:'The server sent something unexpected. Please try again.'}));return{r,j}}finally{clearTimeout(t)}}
 async function api(action,body={}){
-  try{const r=await fetch('/api',{method:'POST',headers:{'content-type':'application/json',...(S.token?{authorization:'Bearer '+S.token}:{})},body:JSON.stringify({action,...body})});
-    const j=await r.json().catch(()=>({ok:false,error:'The server sent something unexpected. Please try again.'}));
-    if(r.status===401&&S.token&&action!=='login'){signOutLocal();showAuth('Please sign in again.')}return j}
-  catch(e){return{ok:false,error:'No internet connection. Please check and try again.'}}}
+  const big=action==='asgSubmit'||action==='asgAddPages'||action==='imgSave'||action==='asgAnno'||action==='asgDraft';
+  try{const{r,j}=await rawApi(action,body,big?90000:30000);
+    if(r.status===401&&S.token&&action!=='login'){signOutLocal();showAuth('Please sign in again.');return j}
+    if(S.offline){S.offline=false;showOff();flushOutbox()}
+    if(j&&j.ok&&RC.has(action)&&!(action==='asgGet'&&j.assignment&&j.assignment.minutes>0&&!j.sub)&&!(action==='me'&&j.role==='admin'&&false))idb.set('c',ckey(action,body),j);
+    return j}
+  catch(e){
+    S.offline=true;
+    if(OBC.has(action)||OBA.has(action)){const id=OBC.has(action)?whoami()+'|'+action+'|'+(body.aid||'')+'|'+(body.username||''):whoami()+'|'+action+'|'+Date.now()+Math.random();await idb.set('o',id,{u:whoami(),action,body,t:Date.now()});showOff();return{ok:true,queued:true}}
+    showOff();
+    if(RC.has(action)){const c=await idb.get('c',ckey(action,body));if(c)return{...c,offline:true}}
+    return{ok:false,offline:true,error:'No internet connection. Please check and try again.'}}}
+let flushing=false;
+async function flushOutbox(){if(flushing||!S.token)return;flushing=true;try{const items=(await idb.all('o')).filter(x=>x.v.u===whoami()).sort((a,b)=>a.v.t-b.v.t);if(!items.length){showOff();return}
+  for(const it of items){let res;try{res=await rawApi(it.v.action,it.v.body,90000)}catch(e){S.offline=true;break}
+    if(res.r.status===401)break;await idb.del('o',it.k);if(!res.j.ok&&it.v.action!=='saveState')toast('A saved item could not be sent: '+(res.j.error||'error'),6000);else if(res.j.ok&&it.v.action==='asgSubmit')toast('Your saved work was handed in.',4000)}
+  }finally{flushing=false;showOff()}}
+window.addEventListener('online',()=>{S.offline=false;flushOutbox()});window.addEventListener('offline',()=>{S.offline=true;showOff()});
+setInterval(()=>{if(S.token)flushOutbox()},45000);
 let tt;function toast(m,ms=2600){let t=$('.toast');if(t)t.remove();t=document.createElement('div');t.className='toast';t.textContent=m;t.setAttribute('role','status');document.body.appendChild(t);clearTimeout(tt);tt=setTimeout(()=>t.remove(),ms)}
 function loadScript(list,test){return new Promise((res,rej)=>{if(test&&test())return res();let i=0;const go=()=>{if(i>=list.length)return rej(new Error('Could not load a helper file.'));const s=document.createElement('script');s.src=list[i++];s.onload=()=>res();s.onerror=go;document.head.appendChild(s)};go()})}
 /* ---- rich text: **bold**, ==highlight==, ^{sup}, _{sub}, [[a/b]], sqrt{x}, "## heading", "- bullet", "1. step", "> tip" ---- */
@@ -92,7 +119,7 @@ const stopSpeak=()=>{if(canSpeak())speechSynthesis.cancel()};
 const dueTxt=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'})}catch(e){return d}};
 const fmtD=t=>{try{return new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return''}};
 /* ---- auth ---- */
-function signOutLocal(){stopSpeak();S.token='';S.role='';S.progress={};lsSet('bpz_t',null)}
+function signOutLocal(){stopSpeak();S.token='';S.role='';S.progress={};lsSet('bpz_t',null);lsSet('bpz_u',null);idb.clear('c')}
 function showAuth(note){
   S.token='';document.body.style.paddingBottom='0';let tab='in',need=false;
   const paint=(msg,cls)=>{
@@ -116,9 +143,10 @@ function showAuth(note){
 async function boot(){
   if(!S.token)return showAuth();
   const r=await api('me');if(!r.ok){if(!S.token)return;return showAuth(r.error)}
-  if(r.level){S.level=r.level;lsSet('bpz_lv',r.level)}S.year=r.year||r.level||'b7';Object.assign(S,{role:r.role,username:r.username,fullName:r.fullName,progress:r.progress||{},pe:r.pe||0,settings:r.settings,asgUnseen:r.asgUnseen||0,pending:r.pending||0,twoStep:r.twoStep,vaultSet:r.vaultSet});
+  if(r.level){S.level=r.level;lsSet('bpz_lv',r.level)}S.year=r.year||r.level||'b7';lsSet('bpz_u',r.username);Object.assign(S,{role:r.role,username:r.username,fullName:r.fullName,progress:r.progress||{},pe:r.pe||0,settings:r.settings,asgUnseen:r.asgUnseen||0,pending:r.pending||0,twoStep:r.twoStep,vaultSet:r.vaultSet});
   if(r.role==='user')setTheme(r.theme||'kente');else setTheme('kente');
-  if(S.role==='admin')return adminHome();
+  if(S.role==='admin'){if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});flushOutbox();return adminHome()}
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});flushOutbox();
   touchStreak();queueSave();home()}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.sotop')&&confirm('Sign out now?'))signOut()});
 async function signOut(){await saveNow();await api('logout');signOutLocal();showAuth()}
