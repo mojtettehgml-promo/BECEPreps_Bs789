@@ -1,4 +1,5 @@
-# BECE Prep Zone — v1.2.1 (Cloudflare)
+# BECE Prep Zone — v1.15.0 (Cloudflare)
+The full history of changes is below, oldest notes further down. See HANDOFF.md for the current layout and data model.
 A child-friendly BECE revision app: **Integrated Science, Mathematics, Ghanaian Language (Ga) and Computing**, for **Basic 7, 8 and 9**. It starts empty; you add the topics.
 
 ## v1.6.1: reading flow, readability and sounds
@@ -147,3 +148,16 @@ Learners tab (approve, see passwords with the vault key, new password, reset pro
 - **Homework**: any Word/PDF (essay, structured, practical, mixed); learners type and/or photograph answers; teacher marks each question.
 - **Notices**: bold "New from your teacher" banner and pop-up, plus counts on the Homework and Exams tabs.
 - Paper 1 questions also join general practice under the topic "Exam questions".
+
+## v1.15.0 – games (Play tab)
+- **Play tab** for learners (🏆 in the bottom bar): today, missions, weekly leaderboard, house cup and badges.
+- **Daily goal** (10, 20, 30 or 50 stars, chosen on the Me page) with a progress bar on Home. Reaching the goal on 3 days earns a **streak saver** (keep at most 2); a saver covers a missed day so the streak continues.
+- **25 badges** (reading, quick checks, topic tests, crowns, streaks, goals, combos, mistakes fixed, daily challenges, exam practice, joining a house), shown with a pop-up when earned. Pop-ups wait until a quiz is finished.
+- **Topic crowns** from the best topic-test score: Bronze 50%, Silver 70%, Gold 90%. Shown on topic blocks, the topic page and a crown count on each subject page. Crowns start from tests taken in this version.
+- **Combos** in quick checks, topic tests and the question bank: 3 right in a row +1 star, 5 in a row +3, 10 in a row +6. Only the best run counts, once per lesson (once per subject and year for the question bank), so repeating a quiz does not farm stars.
+- **Daily challenge**: the same 5 multiple-choice questions for every learner in a year each day, one from each of 5 lessons, spread over the subjects. One try; answers are marked on the server; 2 stars for each right answer; missed questions go to Fix my mistakes.
+- **Weekly leaderboard**: top 10 of the learner's own year by first name (last-name initial added when two share a first name) and each learner's own place. Learners with no stars this week are not listed. Starts again every Monday; one day counts at most 300 stars.
+- **Houses**: four houses (Gold, Red, Green, Blue, renamable). A learner chooses once; the teacher can move learners. House cup shows this week's and all-time stars.
+- **Teacher: Games tab** – switch the leaderboard, houses and daily challenge on or off, rename houses, set **missions** (earn stars, read new mini-lessons, pass topic tests, finish topics, get answers right, do daily challenges; optional subject and year; start and end dates; badge prize) and see each learner's mission progress, this week's stars for every learner and the house cup. Learner cards show badges and house.
+- Fixed: finishing or leaving a **Subject challenge** stopped with an error (results were not shown and its stars were not saved).
+- No new built-in lessons: there is no need to press "Add the built-in lessons".

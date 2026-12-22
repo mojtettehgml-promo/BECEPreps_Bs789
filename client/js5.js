@@ -381,5 +381,3 @@ async function examHub(){
   wireLevel(examHub);xh.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const [sid,...pp]=b.dataset.x.split('|');examPractice(sid,pp.join('|'))});
   xh.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const [sid,...pp]=b.dataset.t.split('|');examPractice(sid,pp.join('|'),true)});
   xh.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>asgOpen(P2.find(a=>a.id===b.dataset.p),examHub))}
-
-boot();

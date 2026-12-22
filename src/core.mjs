@@ -85,7 +85,20 @@ const validPhone = (p) => { const d = String(p ?? "").replace(/\D/g, ""); return
 
 
 // ---------------- learner progress: merge, stars, summary ----------------
-export const starsOf = (p) => { let n = 0; for (const r of Object.values((p && p.lessons) || {})) n += (r.read ? 2 : 0) + ((r.b && r.b.mcq) || 0) + ((r.b && r.b.fib) || 0) + ((r.b && r.b.st) || 0); for (const m of Object.values((p && p.mock) || {})) n += Math.floor((m.best || 0) / 2); return n; };
+// v1.15.0: stars also come from combo bonuses (best per lesson, at most 6 each) and the daily challenge (2 per right answer, marked by the server).
+export const starsOf = (p) => { let n = 0; for (const r of Object.values((p && p.lessons) || {})) n += (r.read ? 2 : 0) + ((r.b && r.b.mcq) || 0) + ((r.b && r.b.fib) || 0) + ((r.b && r.b.st) || 0); for (const m of Object.values((p && p.mock) || {})) n += Math.floor((m.best || 0) / 2); for (const v of Object.values((p && p.cb) || {})) n += Math.min(6, Math.max(0, Number(v) || 0)); for (const d of Object.values((p && p.dc) || {})) n += 2 * Math.min(5, Math.max(0, Number(d && d.c) || 0)); return n; };
+// ---------------- games (v1.15.0): weeks, streak savers, the weekly score card ----------------
+export const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+// The leaderboard week starts on Monday (UTC, which is Ghana time).
+export const weekStart = (t) => { const d = new Date(t), dow = (d.getUTCDay() + 6) % 7; return isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - dow)); };
+const dayGap = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
+// A streak is alive if the last active day was today or yesterday, or if the missed days are covered by streak savers.
+export const streakLive = (p, now = Date.now()) => { const s = (p && p.streak) || {}; if (!s.d || !s.n || !/^\d{4}-\d{2}-\d{2}$/.test(s.d)) return 0; const g = dayGap(s.d, isoDay(now)); return g <= 1 || g - 1 <= (s.f || 0) ? s.n : 0; };
+const DAY_CAP = 300; // stars counted per day on the leaderboard (stops one odd day from dominating the week)
+export function weekStars(p, now = Date.now()) { const w0 = weekStart(now); let n = 0; for (const [k, d] of Object.entries((p && p.days) || {})) { const g = dayGap(w0, k); if (g >= 0 && g < 7) n += Math.min(DAY_CAP, Math.max(0, Number(d && d.s) || 0)); } return n; }
+export const lbCard = (p, now = Date.now()) => { const ms = {}; for (const [id, m] of Object.entries((p && p.ms) || {})) ms[id] = { v: Number(m && m.v) || 0, done: Number(m && m.done) || 0 }; return { wk: weekStart(now), ws: weekStars(p, now), s: starsOf(p), ms, t: now }; };
+export const GAME_DEFAULT = { lb: true, houses: true, dc: true, hn: ["Gold", "Red", "Green", "Blue"] };
+const MTYPES = ["stars", "lessons", "tests", "topics", "right", "dc"];
 const ymd = (t) => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const mx = (a, b) => Math.max(Number(a) || 0, Number(b) || 0);
 // Two devices (or an old tab) can both save progress. The server keeps the best of both instead of letting the last save wipe the other.
@@ -110,7 +123,19 @@ export function mergeProg(old, inc) {
   const D = {};
   for (const k of new Set([...Object.keys(old.days || {}), ...Object.keys(inc.days || {})])) {
     const o = (old.days || {})[k] || {}, i = (inc.days || {})[k] || {}; D[k] = { r: mx(o.r, i.r), q: mx(o.q, i.q), ok: mx(o.ok, i.ok), t: mx(o.t, i.t) };
+    if (o.s || i.s) D[k].s = mx(o.s, i.s);
   }
+  // v1.15.0 game data. Daily-challenge results (dc) are written only by the server, so a device cannot add its own.
+  const CB = {}; for (const k of new Set([...Object.keys(old.cb || {}), ...Object.keys(inc.cb || {})])) CB[k] = Math.min(6, mx((old.cb || {})[k], (inc.cb || {})[k]));
+  if (Object.keys(CB).length) out.cb = CB; else delete out.cb;
+  if (old.dc) out.dc = old.dc; else delete out.dc;
+  const BG = {}; for (const k of new Set([...Object.keys(old.badges || {}), ...Object.keys(inc.badges || {})])) { const a = Number((old.badges || {})[k]) || 0, b = Number((inc.badges || {})[k]) || 0; BG[k] = a && b ? Math.min(a, b) : a || b; }
+  if (Object.keys(BG).length) out.badges = BG; else delete out.badges;
+  if (old.mb || inc.mb) out.mb = { ...(inc.mb || {}), ...(old.mb || {}) };
+  const MS = {}; for (const k of new Set([...Object.keys(old.ms || {}), ...Object.keys(inc.ms || {})])) { const o = (old.ms || {})[k] || {}, i = (inc.ms || {})[k] || {}; MS[k] = { v: mx(o.v, i.v), done: o.done && i.done ? Math.min(o.done, i.done) : o.done || i.done || 0 }; }
+  if (Object.keys(MS).length) out.ms = MS; else delete out.ms;
+  for (const c of ["fx", "xn", "gn", "cbx"]) if (old[c] != null || inc[c] != null) out[c] = mx(old[c], inc[c]);
+  if (out.goal != null) out.goal = [10, 20, 30, 50].includes(Number(out.goal)) ? Number(out.goal) : 20;
   const dk = Object.keys(D).sort(); while (dk.length > 120) delete D[dk.shift()];
   out.days = D;
   const seen = new Set(), H = [];
@@ -188,6 +213,8 @@ export function createHandler(getS, env = {}) {
     const set = (k, v) => store.setJSON(k, v);
     // every value under a prefix, read in one go: [{ key, v }]
     const vals = async (prefix) => { const { blobs } = await store.list({ prefix, values: true }); const out = []; for (const b of blobs) { const v = "value" in b ? b.value : await get(b.key); if (v != null) out.push({ key: b.key, v }); } return out; };
+
+    const gameCfg = async () => { const g = (await get("gamecfg")) || {}; return { ...GAME_DEFAULT, ...g, hn: GAME_DEFAULT.hn.map((d, i) => clip((g.hn || [])[i], 24) || d) }; };
 
     // ---- rate limiting helpers
     async function limited(key, max, lockMs) {
@@ -295,7 +322,7 @@ export function createHandler(getS, env = {}) {
       const t2 = me.role === "admin" ? await get("admin2fa") : null;
       let asgUnseen = 0;
       if (me.role === "user") { const { blobs } = await store.list({ prefix: "sub:" + me.username + ":" }); for (const b of blobs) { const m = await get(b.key); if (m && m.status === "marked" && !m.seen) asgUnseen++; } }
-      return json({ ok: true, username: me.username, role: me.role, fullName: me.user?.fullName || "", level: (me.role === "admin" ? (me.user?.level || "b7") : (allowedFor(me).includes(me.user?.level) ? me.user.level : yearOf(me.user))), year: me.role === "admin" ? "b9" : yearOf(me.user), theme: me.user?.theme || "kente", progress, pe: me.user?.pe || 0, pending, asgUnseen, twoStep: !!(t2 && t2.enabled), vaultSet: !!vaultKey(env), settings: { ...DEFAULT_SETTINGS, ...((await get("settings")) || {}) } });
+      return json({ ok: true, username: me.username, role: me.role, fullName: me.user?.fullName || "", level: (me.role === "admin" ? (me.user?.level || "b7") : (allowedFor(me).includes(me.user?.level) ? me.user.level : yearOf(me.user))), year: me.role === "admin" ? "b9" : yearOf(me.user), theme: me.user?.theme || "kente", progress, pe: me.user?.pe || 0, pending, asgUnseen, twoStep: !!(t2 && t2.enabled), vaultSet: !!vaultKey(env), settings: { ...DEFAULT_SETTINGS, ...((await get("settings")) || {}) }, game: await gameCfg(), house: me.role === "user" && Number.isInteger(me.user.house) ? me.user.house : null });
     }
 
     if (action === "saveState" && me.role === "user") {
@@ -305,6 +332,7 @@ export function createHandler(getS, env = {}) {
       const merged = mergeProg(await get("progress:" + me.username), p);
       if (JSON.stringify(merged).length > 300000) return fail("Progress too large.");
       await set("progress:" + me.username, merged);
+      await set("lb:" + me.username, lbCard(merged));
       let dirty = false;
       if (THEMES.includes(body.theme) && body.theme !== me.user.theme) { me.user.theme = body.theme; dirty = true; }
       if (Date.now() - (me.user.lastSeen || 0) > 60000) { me.user.lastSeen = Date.now(); dirty = true; }
@@ -390,6 +418,68 @@ export function createHandler(getS, env = {}) {
       await set("pstart:" + me.username, { title: clip(body.paper, 80) || "Exam paper", subject: SUBJECTS.includes(body.subject) ? body.subject : "", level: LEVELS.includes(body.level) ? body.level : "", at: Date.now(), minutes: mins }); return json({ ok: true });
     }
     if (me.role === "user" && action === "examEnd") { await store.delete("pstart:" + me.username); return json({ ok: true }); }
+
+    // ---------- games (v1.15.0): leaderboard, houses, missions, daily challenge
+    const firstOf = (u) => String(u.fullName || u.username).trim().split(/\s+/)[0].slice(0, 20);
+    const initialOf = (u) => { const w = String(u.fullName || "").trim().split(/\s+/); return w.length > 1 ? w[w.length - 1][0].toUpperCase() + "." : ""; };
+    const cleanMission = (m) => ({ id: m.id, title: m.title, emoji: m.emoji, type: m.type, n: m.n, subject: m.subject || "", level: m.level || "", from: m.from, to: m.to, badge: m.badge || m.title });
+    // Ranks with ties shared (1, 2, 2, 4).
+    const ranked = (rows) => { rows.sort((a, b) => b.ws - a.ws || a.name.localeCompare(b.name)); let r = 0; rows.forEach((x, i) => { if (i === 0 || x.ws !== rows[i - 1].ws) r = i + 1; x.rank = r; }); return rows; };
+    if (me.role === "user" && action === "game") {
+      const cfg = await gameCfg(), now = Date.now(), wk = weekStart(now), today = isoDay(now), yr = yearOf(me.user);
+      const users = (await vals("user:")).map((x) => x.v).filter((u) => u && u.status === "active");
+      const cards = new Map((await vals("lb:")).map((x) => [x.key.slice(3), x.v]));
+      const wsOf = (u) => { const c = cards.get(u.username); return c && c.wk === wk ? Number(c.ws) || 0 : 0; };
+      let board = null;
+      if (cfg.lb) {
+        const rows = ranked(users.filter((u) => yearOf(u) === yr).map((u) => ({ u, name: firstOf(u), ws: wsOf(u), h: Number.isInteger(u.house) ? u.house : null })).filter((x) => x.ws > 0));
+        const top = rows.slice(0, 10), dup = new Map(); top.forEach((x) => dup.set(x.name, (dup.get(x.name) || 0) + 1));
+        const mine = rows.find((x) => x.u.username === me.username);
+        board = { top: top.map((x) => ({ rank: x.rank, name: x.name + (dup.get(x.name) > 1 ? " " + initialOf(x.u) : ""), ws: x.ws, h: cfg.houses ? x.h : null, me: x.u.username === me.username })), me: mine ? { rank: mine.rank, ws: mine.ws } : { rank: 0, ws: 0 }, n: rows.length };
+      }
+      let houses = null;
+      if (cfg.houses) { houses = cfg.hn.map((name, h) => ({ h, name, n: 0, ws: 0, s: 0 })); for (const u of users) if (Number.isInteger(u.house) && houses[u.house]) { const c = cards.get(u.username), x = houses[u.house]; x.n++; x.ws += wsOf(u); x.s += (c && Number(c.s)) || 0; } }
+      const missions = (await vals("mis:")).map((x) => x.v).filter((m) => m && (!m.level || m.level === yr) && m.from <= today && m.to >= today).sort((a, b) => a.to.localeCompare(b.to)).map(cleanMission);
+      const p = (await get("progress:" + me.username)) || {};
+      const dcReady = !!cfg.dc && (await lidx()).some((x) => x.status === "published" && x.kind !== "exam" && (x.level || "b7") === yr && x.nq > 0);
+      return json({ ok: true, cfg, week: wk, today, board, houses, dcReady, myHouse: Number.isInteger(me.user.house) ? me.user.house : null, missions, dcToday: (p.dc || {})[today] || null });
+    }
+    if (me.role === "user" && action === "houseJoin") {
+      const cfg = await gameCfg(); if (!cfg.houses) return fail("Houses are switched off.");
+      if (Number.isInteger(me.user.house)) return fail("You are already in a house. Ask your teacher if you need to move.");
+      const h = Number(body.h); if (!Number.isInteger(h) || h < 0 || h > 3) return fail("Choose a house.");
+      me.user.house = h; await set("user:" + me.username, me.user); return json({ ok: true, house: h });
+    }
+    // Daily challenge: the same 5 multiple-choice questions for every learner in a year on a given day, one from each of 5 lessons,
+    // spread over the subjects. The set is built once a day and kept. Answers stay on the server until the learner hands in.
+    const dcSet = async (yr, today) => {
+      const key = "dcq:" + today + ":" + yr, have = await get(key); if (have) return have;
+      let seed = 0; for (const ch of today + "|" + yr) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
+      const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) | 0; return ((seed >>> 8) & 0xffffff) / 0x1000000; };
+      const shuf = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const bySub = new Map(); for (const x of await lidx()) if (x.status === "published" && x.kind !== "exam" && (x.level || "b7") === yr && x.nq > 0) { if (!bySub.has(x.subject)) bySub.set(x.subject, []); bySub.get(x.subject).push(x.id); }
+      const lists = shuf([...bySub.values()].map(shuf)), order = []; for (let i = 0; order.length < 12 && lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length && order.length < 12) order.push(l[i]);
+      const qs = [];
+      for (const id of order) { if (qs.length >= 5) break; const l = await get("lesson:" + id); if (!l) continue; const mc = (l.questions || []).filter((q) => q.t === "mcq" && !/\b(all|none) of the above\b/i.test(q.o.join(" "))); if (!mc.length) continue; const q = mc[Math.floor(rnd() * mc.length)]; qs.push({ q: q.q, o: q.o, c: q.c, e: q.e || "", lid: l.id, sid: l.subject, topic: l.topic || "" }); }
+      if (qs.length < 3) return null;
+      const out = { date: today, level: yr, qs }; await set(key, out); return out;
+    };
+    if (me.role === "user" && (action === "dcGet" || action === "dcSubmit")) {
+      const cfg = await gameCfg(); if (!cfg.dc) return fail("The daily challenge is switched off.");
+      const today = isoDay(Date.now()), yr = yearOf(me.user), p = (await get("progress:" + me.username)) || {}, done = (p.dc || {})[today];
+      const set_ = await dcSet(yr, today); if (!set_) return fail("There are not enough questions for a daily challenge yet. Come back soon!");
+      const review = () => set_.qs.map((q) => ({ c: q.c, e: q.e }));
+      if (action === "dcGet") return json({ ok: true, date: today, questions: set_.qs.map((q) => ({ q: q.q, o: q.o, sid: q.sid, topic: q.topic })), done: done || null, review: done ? review() : null });
+      if (done) return fail("You have already done today's challenge. Come back tomorrow!", 409);
+      if (body.date && body.date !== today) return fail("A new day has started. Open the new daily challenge.", 409);
+      const a = (Array.isArray(body.answers) ? body.answers : []).slice(0, set_.qs.length).map((x) => (Number.isInteger(x) ? x : -1));
+      const c = set_.qs.filter((q, i) => a[i] === q.c).length, n = set_.qs.length;
+      p.dc = p.dc || {}; p.dc[today] = { c, n, a, t: Date.now() };
+      const dk = Object.keys(p.dc).sort(); while (dk.length > 120) delete p.dc[dk.shift()];
+      p.days = p.days || {}; const d = (p.days[today] = p.days[today] || { r: 0, q: 0, ok: 0, t: 0 }); d.s = (Number(d.s) || 0) + 2 * c;
+      p.stars = starsOf(p); await set("progress:" + me.username, p); await set("lb:" + me.username, lbCard(p));
+      return json({ ok: true, c, n, stars: 2 * c, result: p.dc[today], review: review() });
+    }
     if (me.role === "user" && ["asgList", "asgGet", "asgStart", "asgSubmit", "asgAddPages", "asgPages", "asgSeen", "asgDl"].includes(action)) {
       const okL = allowedFor(me);
       if (action === "asgList") {
@@ -628,7 +718,7 @@ export function createHandler(getS, env = {}) {
         const u = await get(b.key); if (!u) continue;
         const p = (await get("progress:" + u.username)) || {}, sm = progSummary(p);
         const dp = decPw(u.pwEnc, env); if (dp.legacy && vaultKey(env)) { u.pwEnc = encPw(dp.pw, env); await set(b.key, u); }
-        users.push({ username: u.username, fullName: u.fullName || "", phone: u.phone, pw: dp.pw, resetReq: u.resetReq || null, status: u.status, createdAt: u.createdAt, lastLogin: u.lastLogin, theme: u.theme, level: u.level || "b7", year: yearOf(u), stars: starsOf(p), lessonsDone: sm.readN, streak: (p.streak && p.streak.d && (p.streak.d >= ymd(Date.now() - 864e5)) ? p.streak.n : 0) || 0, lastSeen: u.lastSeen || u.lastLogin || 0, logins: u.logins || 0, sm });
+        users.push({ username: u.username, fullName: u.fullName || "", phone: u.phone, pw: dp.pw, resetReq: u.resetReq || null, status: u.status, createdAt: u.createdAt, lastLogin: u.lastLogin, theme: u.theme, level: u.level || "b7", year: yearOf(u), stars: starsOf(p), lessonsDone: sm.readN, streak: streakLive(p), house: Number.isInteger(u.house) ? u.house : null, badges: Object.keys(p.badges || {}).length + Object.keys(p.mb || {}).length, lastSeen: u.lastSeen || u.lastLogin || 0, logins: u.logins || 0, sm });
       }
       users.sort((a, b) => b.createdAt - a.createdAt);
       return json({ ok: true, users, vaultSet: !!vaultKey(env), settings: { ...DEFAULT_SETTINGS, ...((await get("settings")) || {}) } });
@@ -649,7 +739,7 @@ export function createHandler(getS, env = {}) {
         u.status = body.status; await set("user:" + username, u); return json({ ok: true });
       }
       if (action === "deleteUser") {
-        await store.delete("user:" + username); await store.delete("progress:" + username); if (u.phoneKey) await store.delete("regone:ph:" + u.phoneKey); if (u.dev) await store.delete("regone:dv:" + u.dev); await purgeSubs(username); return json({ ok: true });
+        await store.delete("user:" + username); await store.delete("progress:" + username); await store.delete("lb:" + username); if (u.phoneKey) await store.delete("regone:ph:" + u.phoneKey); if (u.dev) await store.delete("regone:dv:" + u.dev); await purgeSubs(username); return json({ ok: true });
       }
       const np = String(body.newPassword || "");
       const pp2 = pwProblem(np, username, ""); if (pp2) return fail(pp2);
@@ -659,12 +749,13 @@ export function createHandler(getS, env = {}) {
     if (action === "adminResetProgress") {
       const username = normUser(body.username); const u = await get("user:" + username);
       if (!u) return fail("User not found.", 404);
-      u.pe = (u.pe || 0) + 1; await set("user:" + username, u); await set("progress:" + username, {});
+      u.pe = (u.pe || 0) + 1; await set("user:" + username, u); await set("progress:" + username, {}); await store.delete("lb:" + username);
       return json({ ok: true });
     }
     if (action === "adminResetAllProgress") {
       const { blobs } = await store.list({ prefix: "user:" }); let n = 0;
       for (const b of blobs) { const u = await get(b.key); if (!u) continue; u.pe = (u.pe || 0) + 1; await set(b.key, u); await set("progress:" + u.username, {}); n++; }
+      await store.deletePrefix("lb:");
       return json({ ok: true, reset: n });
     }
 
@@ -682,7 +773,7 @@ export function createHandler(getS, env = {}) {
       const subs = (await vals("sub:")).map((x) => x.v);
       const lessons = (await vals("lesson:")).map((x) => x.v);
       const images = (await vals("img:")).map((x) => ({ id: x.key.slice(4), d: x.v.d }));
-      return json({ ok: true, exportedAt: Date.now(), lessons, images, assignments: asg, submissions: subs, users, settings: (await get("settings")) || DEFAULT_SETTINGS });
+      return json({ ok: true, exportedAt: Date.now(), lessons, images, assignments: asg, submissions: subs, users, settings: (await get("settings")) || DEFAULT_SETTINGS, game: await gameCfg(), missions: (await vals("mis:")).map((x) => x.v) });
     }
     if (action === "imgSave") {
       const d = String(body.d || ""); if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d)) return fail("Only JPEG, PNG or WebP pictures.");
@@ -749,6 +840,34 @@ export function createHandler(getS, env = {}) {
       const arr = Array.isArray(body.lessons) ? body.lessons : []; let n = 0; const outs = [];
       for (const x of arr.slice(0, 300)) { const r = cleanLesson({ ...x, id: x.id }, null); if (r.out) { if (x.id) r.out.id = clip(x.id, 40) || r.out.id; await set("lesson:" + r.out.id, r.out); outs.push(r.out); n++; } }
       if (outs.length) await idxApply(outs); return json({ ok: true, imported: n });
+    }
+    // ---------- games (teacher)
+    if (action === "gameAdmin") {
+      const now = Date.now(), wk = weekStart(now), cards = new Map((await vals("lb:")).map((x) => [x.key.slice(3), x.v]));
+      const users = (await vals("user:")).map((x) => x.v).filter((u) => u && u.status === "active").map((u) => { const c = cards.get(u.username) || {}; return { username: u.username, fullName: u.fullName || "", year: yearOf(u), house: Number.isInteger(u.house) ? u.house : null, ws: c.wk === wk ? Number(c.ws) || 0 : 0, s: Number(c.s) || 0, ms: c.ms || {} }; });
+      const missions = (await vals("mis:")).map((x) => cleanMission(x.v)).sort((a, b) => b.from.localeCompare(a.from));
+      return json({ ok: true, cfg: await gameCfg(), week: wk, today: isoDay(now), users, missions });
+    }
+    if (action === "gameSettings") {
+      const hn = (Array.isArray(body.hn) ? body.hn : []).slice(0, 4).map((x, i) => clip(x, 24) || GAME_DEFAULT.hn[i]);
+      const g = { lb: !!body.lb, houses: !!body.houses, dc: !!body.dc, hn: GAME_DEFAULT.hn.map((d, i) => hn[i] || d) };
+      await set("gamecfg", g); return json({ ok: true, cfg: g });
+    }
+    if (action === "missionSave") {
+      const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "");
+      const title = clip(body.title, 80); if (!title) return fail("Give the mission a name.");
+      const type = MTYPES.includes(body.type) ? body.type : ""; if (!type) return fail("Choose what learners must do.");
+      const n = Math.floor(Number(body.n)); if (!(n >= 1 && n <= 1000)) return fail("The target must be a number from 1 to 1000.");
+      const from = day(body.from), to = day(body.to); if (!from || !to) return fail("Choose the start and end dates."); if (to < from) return fail("The end date is before the start date.");
+      const old = body.id ? await get("mis:" + clip(body.id, 20)) : null;
+      const m = { id: old ? old.id : "m" + rid(4), title, emoji: clip(body.emoji, 4) || "🎯", type, n, subject: ["lessons", "tests", "topics"].includes(type) && SUBJECTS.includes(body.subject) ? body.subject : "", level: LEVELS.includes(body.level) ? body.level : "", from, to, badge: clip(body.badge, 40) || title, createdAt: old ? old.createdAt : Date.now() };
+      await set("mis:" + m.id, m); return json({ ok: true, mission: cleanMission(m) });
+    }
+    if (action === "missionDelete") { await store.delete("mis:" + clip(body.id, 20)); return json({ ok: true }); }
+    if (action === "userSetHouse") {
+      const u = await get("user:" + normUser(body.username)); if (!u) return fail("Learner not found.", 404);
+      const h = Number(body.h); if (h === -1) delete u.house; else if (Number.isInteger(h) && h >= 0 && h <= 3) u.house = h; else return fail("Choose a house.");
+      await set("user:" + u.username, u); return json({ ok: true });
     }
     if (action === "setSettings") {
       const n = (v, lo, hi, d) => Math.min(hi, Math.max(lo, parseInt(v, 10) || d));

@@ -1,4 +1,4 @@
-const APP_VERSION='v1.14.0',APP_NAME='BECE Prep Zone';
+const APP_VERSION='v1.15.0',APP_NAME='BECE Prep Zone';
 const LIBS={mammoth:['/vendor/mammoth.browser.min.js'],pdf:['/vendor/pdf.min.js'],worker:['/vendor/pdf.worker.min.js']};
 const DECO={sci:['⚗️','🧪','🔭','⚛️','🧬','🌱','💡','🔬'],math:['➕','➗','✖️','📐','🔢','📏','🧮','⭐'],ga:['🥁','🎶','📖','✍️','🌍','🎵','🪘','⭐'],comp:['💻','🖱️','⌨️','🤖','💡','📡','🧩','⭐'],home:['⭐','🚀','🌈','📚','🎈','✨','🧠','🏆']};
 const deco=(k,soft)=>`<div class="deco${soft?' soft':''}" aria-hidden="true">${(DECO[k]||DECO.home).map(e=>`<i>${e}</i>`).join('')}</div>`;
@@ -18,7 +18,7 @@ const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{try{const r=i
   const tx=async(st,mode,f)=>{const d=await open();return new Promise((res,rej)=>{const t=d.transaction(st,mode),q=f(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
   return{get:(s,k)=>tx(s,'readonly',o=>o.get(k)).catch(()=>undefined),set:(s,k,v)=>tx(s,'readwrite',o=>o.put(v,k)).catch(()=>{}),del:(s,k)=>tx(s,'readwrite',o=>o.delete(k)).catch(()=>{}),clear:s=>tx(s,'readwrite',o=>o.clear()).catch(()=>{}),
     all:s=>new Promise(async res=>{try{const d=await open(),o=d.transaction(s,'readonly').objectStore(s),out=[],c=o.openCursor();c.onsuccess=()=>{const x=c.result;if(x){out.push({k:x.key,v:x.value});x.continue()}else res(out)};c.onerror=()=>res(out)}catch(e){res([])}})}})();
-const RC=new Set(['me','lessonList','lessonGet','subjectQs','examList','examQs','imgGet','asgList','asgGet','asgPages','notice','asgAdminList','asgSubs','asgSubGet','asgAdminGet','listUsers']);
+const RC=new Set(['game','me','lessonList','lessonGet','subjectQs','examList','examQs','imgGet','asgList','asgGet','asgPages','notice','asgAdminList','asgSubs','asgSubGet','asgAdminGet','listUsers']);
 const OBC=new Set(['saveState','asgSubmit','asgDraft','asgMark','asgAnno']),OBA=new Set(['asgAddPages','noticeSeen','asgSeen','asgDl']);
 const whoami=()=>S.username||lsGet('bpz_u')||'';
 const ckey=(action,body)=>(action==='me'?'t'+String(S.token).slice(-14):whoami())+'|'+action+'|'+JSON.stringify(body);
@@ -81,9 +81,12 @@ const pad2=n=>String(n).padStart(2,'0'),dayKey=d=>{d=d||new Date();return d.getF
 const yKey=()=>{const d=new Date();d.setDate(d.getDate()-1);return dayKey(d)};
 const P=()=>S.progress;
 const rec=id=>{const l=(P().lessons=P().lessons||{});return l[id]=l[id]||{}};
-function touchStreak(){const s=P().streak=P().streak||{d:'',n:0},t=dayKey();if(s.d===t)return;s.n=s.d===yKey()?(s.n||0)+1:1;s.d=t}
-const streakNow=()=>{const s=P().streak||{};return s.n&&(s.d===dayKey()||s.d===yKey())?s.n:0};
-function starsTotal(){let n=0;for(const r of Object.values(P().lessons||{}))n+=(r.read?2:0)+((r.b&&r.b.mcq)||0)+((r.b&&r.b.fib)||0)+((r.b&&r.b.st)||0);for(const m of Object.values(P().mock||{}))n+=Math.floor((m.best||0)/2);return n}
+const dGap=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
+/* v1.15.0: streak savers (f) cover missed days; they are earned by meeting the daily goal */
+function touchStreak(){const s=P().streak=P().streak||{d:'',n:0},t=dayKey();if(s.d===t)return;
+  if(s.d===yKey())s.n=(s.n||0)+1;else{const miss=s.d?dGap(s.d,t)-1:0;if(s.n&&miss>=1&&miss<=(s.f||0)){s.f-=miss;s.n=(s.n||0)+1;s.used=(s.used||0)+miss;S.saverNote=miss}else s.n=1}s.d=t}
+const streakNow=()=>{const s=P().streak||{};if(!s.n||!s.d)return 0;const g=dGap(s.d,dayKey());return g<=1||g-1<=(s.f||0)?s.n:0};
+function starsTotal(){let n=0;for(const r of Object.values(P().lessons||{}))n+=(r.read?2:0)+((r.b&&r.b.mcq)||0)+((r.b&&r.b.fib)||0)+((r.b&&r.b.st)||0);for(const m of Object.values(P().mock||{}))n+=Math.floor((m.best||0)/2);for(const v of Object.values(P().cb||{}))n+=Math.min(6,Math.max(0,+v||0));for(const d of Object.values(P().dc||{}))n+=2*Math.min(5,Math.max(0,+(d&&d.c)||0));return n}
 const LEVELS=[[0,'Explorer','🌱'],[40,'Learner','📘'],[120,'Scholar','🎓'],[300,'Champion','🏆'],[600,'Super Star','🌟']];
 function levelOf(n){let i=0;LEVELS.forEach((L,k)=>{if(n>=L[0])i=k});const L=LEVELS[i],nx=LEVELS[i+1]||null;return{L,nx,pct:nx?Math.round(100*(n-L[0])/(nx[0]-L[0])):100}}
 /* ---- activity log (v1.10.0): what each learner did, per day, so the teacher can see real progress ---- */
@@ -93,8 +96,8 @@ const LOGGED=new Set();
 function logRun(kind,sid,title,res,id){const n=res.length,c=res.filter(x=>x.it.k==='st'?(x.t?x.s>=x.t*.5:x.ok):x.ok).length;logAct(kind,{id:id||'',sid:sid||'',title:String(title||'').slice(0,70),n,c})}
 let lastTouch=Date.now(),tickN=0;['pointerdown','keydown','scroll','touchstart'].forEach(e=>addEventListener(e,()=>{lastTouch=Date.now()},{passive:true,capture:true}));
 setInterval(()=>{if(S.role==='user'&&S.progress&&document.visibilityState==='visible'&&Date.now()-lastTouch<60000){day_().t+=15;if(++tickN%8===0)queueSave()}},15000);
-let saveT=null;function queueSave(){if(S.role!=='user')return;P().stars=starsTotal();clearTimeout(saveT);saveT=setTimeout(saveNow,1200)}
-async function saveNow(){if(S.role!=='user'||!S.token)return;clearTimeout(saveT);const r=await api('saveState',{progress:P(),theme:S.theme,pe:S.pe});if(r&&r.stale){S.progress={};S.pe=r.pe||0;toast('Your teacher reset your progress. Fresh start!')}}
+let saveT=null;function queueSave(){if(S.role!=='user')return;const n=starsTotal();if(S.sBase==null)S.sBase=n;if(n>S.sBase){const d=day_();d.s=(d.s||0)+(n-S.sBase)}S.sBase=n;P().stars=n;try{gameTick()}catch(e){}clearTimeout(saveT);saveT=setTimeout(saveNow,1200)}
+async function saveNow(){if(S.role!=='user'||!S.token)return;clearTimeout(saveT);const r=await api('saveState',{progress:P(),theme:S.theme,pe:S.pe});if(r&&r.stale){S.progress={};S.sBase=0;S.pe=r.pe||0;toast('Your teacher reset your progress. Fresh start!')}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
 addEventListener('pagehide',()=>{if(S.role!=='user'||!S.token)return;try{P().stars=starsTotal();fetch('/api',{method:'POST',keepalive:true,headers:{'content-type':'application/json',authorization:'Bearer '+S.token},body:JSON.stringify({action:'saveState',progress:P(),theme:S.theme,pe:S.pe})})}catch(e){}});
 function confetti(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const box=document.createElement('div');box.className='confetti';box.setAttribute('aria-hidden','true');const E=['🎉','⭐','✨','🌟','🎊','🏅'];
@@ -143,16 +146,16 @@ function showAuth(note){
 async function boot(){
   if(!S.token)return showAuth();
   const r=await api('me');if(!r.ok){if(!S.token)return;return showAuth(r.error)}
-  if(r.level){S.level=r.level;lsSet('bpz_lv',r.level)}S.year=r.year||r.level||'b7';lsSet('bpz_u',r.username);Object.assign(S,{role:r.role,username:r.username,fullName:r.fullName,progress:r.progress||{},pe:r.pe||0,settings:r.settings,asgUnseen:r.asgUnseen||0,pending:r.pending||0,twoStep:r.twoStep,vaultSet:r.vaultSet});
+  if(r.level){S.level=r.level;lsSet('bpz_lv',r.level)}S.year=r.year||r.level||'b7';lsSet('bpz_u',r.username);Object.assign(S,{role:r.role,username:r.username,fullName:r.fullName,progress:r.progress||{},pe:r.pe||0,settings:r.settings,asgUnseen:r.asgUnseen||0,pending:r.pending||0,twoStep:r.twoStep,vaultSet:r.vaultSet,game:r.game||S.game||{lb:true,houses:true,dc:true,hn:['Gold','Red','Green','Blue']},house:r.house!=null?r.house:null});S.sBase=starsTotal();
   if(r.role==='user')setTheme(r.theme||'kente');else setTheme('kente');
   if(S.role==='admin'){if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});flushOutbox();return adminHome()}
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});flushOutbox();
-  touchStreak();queueSave();home()}
+  touchStreak();queueSave();home();loadGame()}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.sotop')&&confirm('Sign out now?'))signOut()});
 async function signOut(){await saveNow();await api('logout');signOutLocal();showAuth()}
 /* ---- shell ---- */
-function nav(active){const n=(S.nt&&S.nt.homework)||0,x=(S.nt&&S.nt.exams)||0;return `<button class="sotop" type="button" aria-label="Sign out">🚪 Sign out</button><nav class="bnav" aria-label="Main"><button data-go="home" class="${active==='home'?'on':''}"><span class="em">🏠</span>Home</button><button data-go="asg" class="${active==='asg'?'on':''}"><span class="em">📬</span>Homework${n?`<span class="dot">${n}</span>`:''}</button><button data-go="exam" class="${active==='exam'?'on':''}"><span class="em">📝</span>Exams${x?`<span class="dot">${x}</span>`:''}</button><button data-go="me" class="${active==='me'?'on':''}"><span class="em">⚙️</span>Me</button></nav>`}
-function wireNav(){app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{stopSpeak();const g=b.dataset.go;g==='home'?home():g==='asg'?assignments():g==='exam'?examHub():me()})}
+function nav(active){const n=(S.nt&&S.nt.homework)||0,x=(S.nt&&S.nt.exams)||0;return `<button class="sotop" type="button" aria-label="Sign out">🚪 Sign out</button><nav class="bnav" aria-label="Main"><button data-go="home" class="${active==='home'?'on':''}"><span class="em">🏠</span>Home</button><button data-go="asg" class="${active==='asg'?'on':''}"><span class="em">📬</span>Homework${n?`<span class="dot">${n}</span>`:''}</button><button data-go="exam" class="${active==='exam'?'on':''}"><span class="em">📝</span>Exams${x?`<span class="dot">${x}</span>`:''}</button><button data-go="play" class="${active==='play'?'on':''}"><span class="em">🏆</span>Play${playDot()?'<span class="dot">!</span>':''}</button><button data-go="me" class="${active==='me'?'on':''}"><span class="em">⚙️</span>Me</button></nav>`}
+function wireNav(){app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{stopSpeak();const g=b.dataset.go;g==='home'?home():g==='asg'?assignments():g==='exam'?examHub():g==='play'?play():me()})}
 function firstName(){return (S.fullName||S.username).split(/\s+/)[0]}
 async function loadLessons(){const r=await api('lessonList');S.lessons=r.ok?r.lessons:[];S.torder=r.ok?(r.torder||{}):{};return r.ok}
 const tSort=key=>{const o=(S.torder||{})[key]||[];return (a,b)=>{const ia=o.indexOf(a),ib=o.indexOf(b);if(ia<0&&ib<0)return a.localeCompare(b,undefined,{numeric:true});return ia<0?1:ib<0?-1:ia-ib}};
@@ -170,10 +173,10 @@ async function home(){
   const n=starsTotal(),lv=levelOf(n),sk=streakNow(),mis=(P().mistakes||[]).length;
   let nextL=null;for(const sj of SUBJ){const tp=topicsOf(sj.id);for(const t of tp){const f=t.learn.find(l=>!doneL(l));if(f){nextL=f;break}}if(nextL)break}
   app.innerHTML=`<header class="hero">${deco('home')}<div class="wrap"><div class="herorow">${logoB()}<div style="flex:1"><h1>Hi ${esc(firstName())}! 👋</h1><p class="lede">${sk>1?`${sk} days in a row! Keep your streak going.`:'Pick a subject and start your adventure.'}</p></div></div>
-  <div class="stats"><div class="stat"><b>⭐ ${n}</b><small>stars</small></div><div class="stat"><b>🔥 ${sk}</b><small>day streak</small></div><div class="stat lvl"><b>${lv.L[2]} ${lv.L[1]}</b><small>${lv.nx?`${lv.nx[0]-n} stars to ${lv.nx[1]}`:'Top level!'}</small><span class="sprog"><i style="width:${lv.pct}%"></i></span></div></div></div></header>
+  <div class="stats"><div class="stat"><b>⭐ ${n}</b><small>stars</small></div><div class="stat"><b>🔥 ${sk}</b><small>day streak${(P().streak||{}).f?` · 🛡️${P().streak.f}`:''}</small></div>${goalStat()}<div class="stat lvl"><b>${lv.L[2]} ${lv.L[1]}</b><small>${lv.nx?`${lv.nx[0]-n} stars to ${lv.nx[1]}`:'Top level!'}</small><span class="sprog"><i style="width:${lv.pct}%"></i></span></div></div></div></header>
   <main class="wrap">${noticeBanner()}${levelPills()}<div class="subjgrid">${SUBJ.map(s=>{const ls=mine().filter(l=>l.subject===s.id&&l.kind!=='test'&&l.kind!=='bank'),done=ls.filter(doneL).length;return `<button class="subj" data-s="${s.id}" style="--c1:${s.c1};--c2:${s.c2}"><span class="mas" aria-hidden="true">${s.mas}</span><span class="sbody"><b>${s.title}</b><small>${s.desc}</small><span class="chips"><span class="cchip">${ls.length?`${done}/${ls.length} mini-lessons`:'Coming soon'}</span></span>${ls.length?`<span class="sprogbar"><i style="width:${Math.round(100*done/ls.length)}%"></i></span>`:''}</span><span aria-hidden="true" style="font-size:24px">▶</span></button>`}).join('')}</div>
   <section class="jump"><h2>🚀 Jump in</h2><div class="jrow">
-   <button class="jb j1" id="jc"><span class="jic">▶️</span><b>Continue</b><small>${nextL?esc(nextL.title.slice(0,40)):'Pick a subject above'}</small></button>
+   ${dcJump()}<button class="jb j1" id="jc"><span class="jic">▶️</span><b>Continue</b><small>${nextL?esc(nextL.title.slice(0,40)):'Pick a subject above'}</small></button>
    <button class="jb j2" id="jq"><span class="jic">⚡</span><b>Quick quiz</b><small>Mixed questions, random every time</small></button>
    <button class="jb j3" id="jx"><span class="jic">📝</span><b>Exam practice</b><small>Questions from exam papers</small></button>
    <button class="jb j4" id="tm"><span class="jic">🛠️</span><b>Fix my mistakes</b><small>${mis?mis+' to practise':'Nothing to fix. Great!'}</small></button>
@@ -182,14 +185,14 @@ async function home(){
   {const j=$('.jump'),g=$('.subjgrid');if(j&&g)g.parentNode.insertBefore(j,g)}
   $('#jc').onclick=()=>nextL?openLesson(nextL.id):toast('Pick a subject to start. 🌟');
   $('#jq').onclick=()=>{const c=SUBJ.map(s=>[s,mine().filter(l=>l.subject===s.id&&l.nq).length]).sort((a,b)=>b[1]-a[1])[0];c&&c[1]?bank(c[0].id):toast('Questions are on their way. Come back soon!')};
-  $('#jx').onclick=()=>examHub();noticePopup()}
+  $('#jx').onclick=()=>examHub();const jd=$('#jd');if(jd)jd.onclick=dailyChallenge;noticePopup();flushPops()}
 function topicsOf(sid){const ls=mine().filter(l=>l.subject===sid&&l.kind!=='bank'),map=new Map();ls.forEach(l=>{const t=l.topic||'More lessons';if(!map.has(t))map.set(t,[]);map.get(t).push(l)});return [...map.entries()].sort((x,y)=>tSort(sid+'|'+S.level)(x[0],y[0])).map(([t,items])=>({t,learn:items.filter(x=>x.kind!=='test'),test:items.filter(x=>x.kind==='test')}))}
 const TCOL=[['#7c3aed','#d6338a'],['#0272b8','#0a8aa8'],['#e2520a','#d92d2d'],['#047857','#5a9a0c'],['#4f46e5','#0272b8'],['#be1fd0','#e2520a']];
 const subjHero=(s,total,tp,back)=>`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}">${deco(s.id)}<div class="wrap"><div class="topbar"><button class="btn sm" id="bk">${back}</button></div><div class="herorow"><div class="mascot" aria-hidden="true">${s.mas}</div><div><h1>${s.title}</h1><p class="lede">${lvlName(S.level)} · ${total?`${tp.length} topic${tp.length>1?'s':''}, ${total} mini-lessons`:s.desc}</p></div></div></div></header>`;
 async function subject(id){
   window.scrollTo(0,0);stopSpeak();const s=subj(id);await loadLessons();
   const tp=topicsOf(id),total=tp.reduce((a,t)=>a+t.learn.length,0);
-  app.innerHTML=subjHero(s,total,tp,'← Home')+`<main class="wrap wide">${levelPills()}${tp.length?`<h2 class="sec">Pick a topic</h2><div class="tgrid">${tp.map((t,ti)=>{const dn=t.learn.filter(doneL).length,pct=t.learn.length?Math.round(100*dn/t.learn.length):0,c=TCOL[ti%TCOL.length],all=t.learn.length&&dn===t.learn.length;return `<button class="tblock ${all?'full':''}" data-t="${esc(t.t)}" style="--t1:${c[0]};--t2:${c[1]}"><span class="tn">${all?'✓':ti+1}</span><b>${esc(t.t)}</b><small>${dn}/${t.learn.length} done${t.test.length?' · topic test':''}</small><span class="tbar"><i style="width:${pct}%"></i></span></button>`}).join('')}</div>
+  app.innerHTML=subjHero(s,total,tp,'← Home')+`<main class="wrap wide">${levelPills()}${tp.length?`${crownSummary(tp)}<h2 class="sec">Pick a topic</h2><div class="tgrid">${tp.map((t,ti)=>{const dn=t.learn.filter(doneL).length,pct=t.learn.length?Math.round(100*dn/t.learn.length):0,c=TCOL[ti%TCOL.length],all=t.learn.length&&dn===t.learn.length;return `<button class="tblock ${all?'full':''}" data-t="${esc(t.t)}" style="--t1:${c[0]};--t2:${c[1]}"><span class="tn">${all?'✓':ti+1}</span><b>${esc(t.t)}</b><small>${dn}/${t.learn.length} done${t.test.length?' · topic test':''}</small>${crownChip(t)}<span class="tbar"><i style="width:${pct}%"></i></span></button>`}).join('')}</div>
   <div class="tiles" style="margin:18px 0 30px"><button class="tile" id="qb"><span class="tic">🎯</span><b>Question bank</b><small id="qbs">Random practice questions</small></button><button class="tile" id="mk"><span class="tic">⏱️</span><b>Subject challenge</b><small>A timed mix of questions</small></button></div><div id="exw"></div>`
   :`<div class="panel soon"><div style="font-size:54px">🚧</div><h3>Lessons are on their way!</h3><p class="hint">Your teacher is getting ${esc(s.title)} for ${lvlName(S.level)} ready. Come back soon.</p></div><div id="exw"></div>`}</main>${nav('home')}`;
   wireNav();wireLevel(()=>subject(id));$('#bk').onclick=home;
@@ -201,9 +204,9 @@ async function topicPage(id,tname){
   const tp=topicsOf(id),ti=tp.findIndex(x=>x.t===tname),t=tp[ti];if(!t)return subject(id);
   const dn=t.learn.filter(doneL).length,pct=t.learn.length?Math.round(100*dn/t.learn.length):0,c=TCOL[ti%TCOL.length];
   const nextL=t.learn.find(l=>!doneL(l));
-  app.innerHTML=`<header class="hero" style="--brand:${c[0]};--brand2:${c[1]}">${deco(s.id)}<div class="wrap"><div class="topbar"><button class="btn sm" id="bk">← ${esc(s.title)} topics</button></div><div class="herorow"><div class="mascot" aria-hidden="true">${s.mas}</div><div style="flex:1"><h1>${esc(t.t)}</h1><p class="lede">${dn}/${t.learn.length} mini-lessons done${t.test.length?' · topic test at the end':''}</p><span class="tbar big"><i style="width:${pct}%"></i></span></div></div></div></header>
+  app.innerHTML=`<header class="hero" style="--brand:${c[0]};--brand2:${c[1]}">${deco(s.id)}<div class="wrap"><div class="topbar"><button class="btn sm" id="bk">← ${esc(s.title)} topics</button></div><div class="herorow"><div class="mascot" aria-hidden="true">${s.mas}</div><div style="flex:1"><h1>${esc(t.t)}</h1><p class="lede">${dn}/${t.learn.length} mini-lessons done${t.test.length?' · topic test at the end':''}</p>${crownLine(t)}<span class="tbar big"><i style="width:${pct}%"></i></span></div></div></div></header>
   <main class="wrap wide"><h2 class="sec">Pick a mini-lesson</h2><div class="lgrid">${t.learn.map((l,i)=>{const r=(P().lessons||{})[l.id]||{},cc=TCOL[(ti+i)%TCOL.length];return `<button class="lblock ${r.read?'read':''}" data-l="${l.id}" style="--t1:${cc[0]};--t2:${cc[1]}"><span class="lno">${r.read?'✓':esc(l.emoji||EM[i%EM.length])}</span><b>${esc(l.title)}</b><small>${l.np} card${l.np>1?'s':''} · about ${Math.max(1,l.np)} min</small><span class="lgo">${r.read?'Read again':nextL&&nextL.id===l.id?'Start here ▶':'Open ▶'}</span></button>`}).join('')}
-  ${t.test.map(l=>{const r=(P().lessons||{})[l.id]||{},b=r.b||{},st=(b.mcq||0)+(b.fib||0)+(b.st||0);return `<button class="lblock test" data-l="${l.id}" style="--t1:#e2520a;--t2:#d92d2d"><span class="lno">🏆</span><b>${esc(l.title)}</b><small>${l.nq} question${l.nq===1?'':'s'}${st?` · best ⭐ ${st}`:''}</small><span class="lgo">Take the test ▶</span></button>`}).join('')}</div></main>${nav('home')}`;
+  ${t.test.map(l=>{const r=(P().lessons||{})[l.id]||{},b=r.b||{},st=(b.mcq||0)+(b.fib||0)+(b.st||0);return `<button class="lblock test" data-l="${l.id}" style="--t1:#e2520a;--t2:#d92d2d"><span class="lno">🏆</span><b>${esc(l.title)}</b><small>${l.nq} question${l.nq===1?'':'s'}${st?` · best ⭐ ${st}`:''}${r.bp!=null?` · best ${r.bp}% ${crownOf(r.bp).e}`:''}</small><span class="lgo">Take the test ▶</span></button>`}).join('')}</div></main>${nav('home')}`;
   wireNav();$('#bk').onclick=()=>subject(id);app.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>openLesson(b.dataset.l))}
 const backTo=L=>L.topic?topicPage(L.subject,L.topic):subject(L.subject);
 /* ---- lesson reader: short, colourful cards ---- */
@@ -220,7 +223,7 @@ async function openLesson(id,pg){
     ${last?`<div class="res" id="fin"><div class="stars">⭐⭐</div><h3>Mini-lesson done!</h3><div class="actions" style="justify-content:center">${hasQ?'<button class="btn primary big" id="go">Quick check 🚀</button>':''}${nextL?`<button class="btn ${hasQ?'':'primary big'}" id="nl">Next mini-lesson ▶</button>`:testL?'<button class="btn primary big" id="tt">Take the topic test 🏆</button>':''}<button class="btn" id="bk2">Back to the topic</button></div></div>`:''}</main>`;
     $('#bk').onclick=()=>{stopSpeak();backTo(L)};const ls=$('#ls');if(ls)ls.onclick=()=>speak((p.title?p.title+'. ':'')+p.body);
     $('#pv').onclick=()=>{stopSpeak();i--;paint();window.scrollTo(0,0)};const nx=$('#nx');if(nx)nx.onclick=()=>{stopSpeak();i++;paint();window.scrollTo(0,0)};
-    if(last){const rc=rec(L.id);rc.last=Date.now();if(!rc.at)rc.at=Date.now();const lk=L.id+'|'+dayKey();if(!LOGGED.has(lk)){LOGGED.add(lk);logAct('read',{id:L.id,sid:L.subject,title:L.title})}if(!rc.read){rc.read=true;touchStreak();queueSave();beep('star');confetti();toast('⭐⭐ +2 stars for reading!')}
+    if(last){const rc=rec(L.id);rc.last=Date.now();if(!rc.at)rc.at=Date.now();rc.sid=L.subject;const lk=L.id+'|'+dayKey();if(!LOGGED.has(lk)){LOGGED.add(lk);logAct('read',{id:L.id,sid:L.subject,title:L.title})}if(!rc.read){rc.read=true;touchStreak();queueSave();beep('star');confetti();toast('⭐⭐ +2 stars for reading!')}
       const g=$('#go');if(g)g.onclick=()=>{stopSpeak();lessonTest(L)};const nl=$('#nl');if(nl)nl.onclick=()=>{stopSpeak();openLesson(nextL.id)};const tt=$('#tt');if(tt)tt.onclick=()=>{stopSpeak();openLesson(testL.id)};$('#bk2').onclick=()=>{stopSpeak();backTo(L)}}
     let x0=null;const rd=$('#rd');rd.ontouchstart=e=>{x0=e.touches[0].clientX};rd.ontouchend=e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)<70)return;if(dx<0&&i<pages.length-1){stopSpeak();i++;paint()}else if(dx>0&&i>0){stopSpeak();i--;paint()}}};
   paint()}

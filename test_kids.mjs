@@ -193,3 +193,78 @@ r = await call({ action: "examQs", subject: "sci", level: "b8" }, tok9); ok(r.ok
 r = await call({ action: "examQs", subject: "sci", level: "b8" }, k1); ok(!r.ok || r.questions.length === 0, "JHS 1 cannot fetch JHS 2 exam questions");
 r = await call({ action: "userSetYear", username: "kofi", year: "b8" }, adm); ok(r.ok, "admin moves a learner up a year");
 r = await call({ action: "examList" }, k1); ok(r.papers.length === 1, "moved learner now sees JHS 2 papers");
+
+// ---------- v1.15.0 games: leaderboard, houses, daily challenge, missions, streak savers ----------
+{
+  const { isoDay, weekStart, weekStars, streakLive, mergeProg } = await import("./src/core.mjs");
+  const today = isoDay(Date.now()), dayAgo = (k) => isoDay(Date.now() - k * 864e5);
+  const mk = async (u, name, lv, ph) => { await call({ action: "register", username: u, password: "Strong#pass9", phone: ph, fullName: name, level: lv }); await call({ action: "approveAll" }, adm); return (await call({ action: "login", username: u, password: "Strong#pass9" })).token; };
+  const yaa = await mk("yaa", "Yaa Owusu", "b7", "0201111111"), kwa = await mk("kwame", "Kwame Boateng", "b7", "0202222222"), yaa2 = await mk("yaa2", "Yaa Darko", "b7", "0203333333"), zed = await mk("zed", "Zed Quaye", "b7", "0204444444");
+  r = await call({ action: "me" }, yaa); ok(r.ok && r.game && r.game.lb && r.game.houses && r.game.dc && r.game.hn.length === 4 && r.house === null, "me carries game settings and no house yet");
+  // weekly stars come from the days log
+  r = await call({ action: "saveState", pe: 0, progress: { days: { [today]: { r: 1, q: 0, ok: 0, t: 0, s: 40 } } } }, yaa); ok(r.ok, "learner saves stars for today");
+  await call({ action: "saveState", pe: 0, progress: { days: { [today]: { r: 1, q: 0, ok: 0, t: 0, s: 25 } } } }, kwa);
+  await call({ action: "saveState", pe: 0, progress: { days: { [today]: { r: 1, q: 0, ok: 0, t: 0, s: 25 } } } }, yaa2);
+  r = await call({ action: "game" }, kwa);
+  ok(r.ok && r.board.top[0].name === "Yaa O." && r.board.top[0].ws === 40 && r.board.top[0].rank === 1, "top of the week shown by first name (initial added when two share a name)");
+  ok(r.board.top.length === 3 && r.board.top[1].rank === 2 && r.board.top[2].rank === 2, "equal stars share a rank");
+  ok(r.board.me.rank === 2 && r.board.me.ws === 25 && r.board.n === 3, "learner sees own rank");
+  ok(!r.board.top.some((x) => x.name.startsWith("Zed")), "learners with no stars this week are not listed");
+  r = await call({ action: "game" }, zed); ok(r.board.me.rank === 0, "learner with no stars has no rank yet");
+  r = await call({ action: "game" }, k1); ok(!r.board.top.some((x) => x.name.startsWith("Yaa")), "leaderboard is per year");
+  // weeks and caps
+  const wk = weekStart(Date.now()), prevWeekDay = isoDay(Date.parse(wk + "T12:00:00Z") - 864e5);
+  ok(weekStars({ days: { [prevWeekDay]: { s: 50 }, [today]: { s: 500 } } }) === 300, "last week's stars are left out and one day counts at most 300");
+  ok(new Date(wk + "T00:00:00Z").getUTCDay() === 1, "the week starts on Monday");
+  // streak savers
+  ok(streakLive({ streak: { d: dayAgo(1), n: 4 } }) === 4, "streak alive from yesterday");
+  ok(streakLive({ streak: { d: dayAgo(3), n: 4 } }) === 0, "streak lost after two missed days with no saver");
+  ok(streakLive({ streak: { d: dayAgo(3), n: 4, f: 2 } }) === 4, "two streak savers cover two missed days");
+  // a device cannot give itself daily-challenge stars; combo bonus is capped
+  const m1 = mergeProg({}, { dc: { [today]: { c: 5, n: 5 } }, cb: { a: 99 } });
+  ok(!m1.dc && m1.cb.a === 6 && m1.stars === 6, "daily-challenge results only come from the server; combo bonus at most 6 per lesson");
+  const m2 = mergeProg({ badges: { first: 200 }, ms: { m1: { v: 2 } }, fx: 4 }, { badges: { first: 100, b2: 300 }, ms: { m1: { v: 5, done: 9 } }, fx: 3 });
+  ok(m2.badges.first === 100 && m2.badges.b2 === 300 && m2.ms.m1.v === 5 && m2.ms.m1.done === 9 && m2.fx === 4, "badges, missions and counters merge from two devices");
+  // daily challenge
+  r = await call({ action: "dcGet" }, yaa); ok(!r.ok, "no daily challenge without questions");
+  for (const [sid, t] of [["sci", "Cells"], ["math", "Fractions"], ["comp", "Mouse"], ["sci", "Plants"]]) await call({ action: "lessonSave", subject: sid, level: "b7", topic: "1.1 " + t, title: t, pages: [{ title: "a", body: "b" }], status: "published", questions: [{ t: "mcq", q: t + " question one?", o: ["w", "x", "y", "z"], c: 1, e: "Because x." }, { t: "mcq", q: t + " question two?", o: ["p", "q"], c: 0 }] }, adm);
+  r = await call({ action: "dcGet" }, yaa); const dq = r.questions;
+  ok(r.ok && dq.length === 5 && dq.every((q) => !("c" in q) && !("e" in q)) && !r.done, "daily challenge questions come without answers");
+  ok(new Set(dq.map((q) => q.q.split(" ")[0])).size === 5 && new Set(dq.map((q) => q.sid)).size === 3, "each question comes from a different lesson, across the subjects");
+  r = await call({ action: "dcGet" }, kwa); ok(JSON.stringify(r.questions) === JSON.stringify(dq), "every learner in the year gets the same set today");
+  const right = dq.map((q) => (/one\?|alive/.test(q.q) ? 1 : 0));
+  r = await call({ action: "dcSubmit", date: today, answers: [right[0], right[1], 9, 9, 9] }, yaa); ok(r.ok && r.c === 2 && r.n === 5 && r.stars === 4 && r.review.length === 5, "server marks the daily challenge");
+  r = await call({ action: "dcSubmit", date: today, answers: right }, yaa); ok(r.s === 409, "only one try a day");
+  r = await call({ action: "dcGet" }, yaa); ok(r.done && r.done.c === 2 && r.review && r.review[0].c != null, "after the try the answers can be reviewed");
+  r = await call({ action: "game" }, kwa); ok(r.board.top[0].ws === 44, "daily-challenge stars count on the leaderboard");
+  r = await call({ action: "saveState", pe: 0, progress: { days: { [today]: { r: 1, q: 0, ok: 0, t: 0, s: 40 } } } }, yaa);
+  r = await call({ action: "me" }, yaa); ok(r.progress.dc[today].c === 2 && r.progress.days[today].s === 44, "a later save from an old copy keeps the daily-challenge result");
+  r = await call({ action: "listUsers" }, adm); ok(r.users.find((u) => u.username === "yaa").stars === 4, "daily-challenge stars appear in the teacher's list");
+  // houses
+  r = await call({ action: "houseJoin", h: 2 }, yaa); ok(r.ok && r.house === 2, "learner joins a house");
+  r = await call({ action: "houseJoin", h: 0 }, yaa); ok(!r.ok, "a learner cannot change house alone");
+  await call({ action: "houseJoin", h: 2 }, kwa);
+  r = await call({ action: "game" }, zed); ok(r.houses[2].n === 2 && r.houses[2].ws === 69 && r.houses[0].n === 0 && r.houses[2].name === "Green", "house totals add up the members' stars");
+  r = await call({ action: "userSetHouse", username: "kwame", h: 0 }, adm); ok(r.ok, "teacher moves a learner to another house");
+  r = await call({ action: "game" }, zed); ok(r.houses[0].ws === 25 && r.houses[2].n === 1, "house totals follow the move");
+  // missions
+  r = await call({ action: "missionSave", title: "Science week", type: "topics", n: 2, subject: "sci", level: "b7", from: today, to: "2099-01-01" }, adm); ok(r.ok && r.mission.id, "teacher sets a mission"); const mid = r.mission.id;
+  r = await call({ action: "missionSave", title: "Bad", type: "stars", n: 5, from: today, to: dayAgo(3) }, adm); ok(!r.ok, "end date before start refused");
+  r = await call({ action: "missionSave", title: "Bad", type: "dance", n: 5, from: today, to: today }, adm); ok(!r.ok, "unknown mission type refused");
+  r = await call({ action: "game" }, yaa); ok(r.missions.length === 1 && r.missions[0].subject === "sci" && r.missions[0].badge === "Science week", "JHS 1 learner sees the mission");
+  r = await call({ action: "game" }, k1); ok(r.missions.length === 0, "a JHS 2 learner does not see a JHS 1 mission");
+  await call({ action: "saveState", pe: 0, progress: { ms: { [mid]: { v: 1 } } } }, yaa);
+  r = await call({ action: "gameAdmin" }, adm); ok(r.ok && r.users.find((u) => u.username === "yaa").ms[mid].v === 1 && r.missions.length === 1, "teacher sees each learner's mission progress");
+  r = await call({ action: "gameAdmin" }, yaa); ok(r.s === 403, "learners cannot open the teacher's game page");
+  // switches
+  r = await call({ action: "gameSettings", lb: false, houses: false, dc: true, hn: ["Sika", "", "Green", "Blue"] }, adm); ok(r.ok && r.cfg.hn[0] === "Sika" && r.cfg.hn[1] === "Red", "teacher renames houses and switches features");
+  r = await call({ action: "game" }, yaa); ok(r.board === null && r.houses === null, "leaderboard and houses hidden when switched off");
+  r = await call({ action: "houseJoin", h: 1 }, zed); ok(!r.ok, "cannot join a house when houses are off");
+  await call({ action: "gameSettings", lb: true, houses: true, dc: false }, adm);
+  r = await call({ action: "dcGet" }, yaa); ok(!r.ok, "daily challenge hidden when switched off");
+  await call({ action: "gameSettings", lb: true, houses: true, dc: true }, adm);
+  r = await call({ action: "missionDelete", id: mid }, adm); r = await call({ action: "game" }, yaa); ok(r.missions.length === 0, "teacher deletes a mission");
+  // clean-up
+  r = await call({ action: "adminResetProgress", username: "kwame" }, adm); r = await call({ action: "game" }, zed); ok(!r.board.top.some((x) => x.name === "Kwame"), "reset progress takes the learner off this week's table");
+  await call({ action: "deleteUser", username: "yaa2" }, adm); ok(!mem.has("lb:yaa2"), "deleting a learner deletes the score card");
+}

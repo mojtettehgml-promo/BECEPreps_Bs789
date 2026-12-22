@@ -12,10 +12,12 @@ const stP=x=>x.parts||[];const stTot=x=>stP(x).reduce((a,p)=>a+p.m,0);
 const qrich=t=>/\n\|/.test(String(t))?rich(t):rtInline(t);
 /* ---- the question runner: one question per screen ---- */
 function runQuiz(o){
-  const items=o.items;let idx=0,left=o.timer||0,tid=null;const res=[];
-  const done=()=>{clearInterval(tid);o.onDone(res)};
-  const bar=()=>`<div class="qbar"><div class="wrap"><button class="btn sm" id="ex" aria-label="Leave">✕</button><div class="pb"><i style="width:${Math.round(100*idx/items.length)}%"></i></div><b>${idx+1}/${items.length}</b>${o.timer?`<span class="cchip" id="tm">⏱ ${fmtT(left)}</span>`:''}</div></div>`;
-  const wireExit=()=>{$('#ex').onclick=()=>{if(confirm('Leave this? Your answers so far will not be saved.')){clearInterval(tid);o.onExit()}}};
+  const items=o.items;let idx=0,left=o.timer||0,tid=null,run=0,best=0;const res=[];S.inQuiz=true;
+  /* v1.15.0 combos: right answers in a row (instant quizzes only). 3 in a row = +1 star, 5 = +3, 10 = +6 (best run counts, once per lesson) */
+  const hit=ok=>{if(!o.instant)return;if(!ok){run=0;return}run++;if(run>best)best=run;if(run===3||run===5||run===10)comboFlash(run)};
+  const done=()=>{clearInterval(tid);S.inQuiz=false;res.best=best;if(best>(P().cbx||0))P().cbx=best;o.onDone(res)};
+  const bar=()=>`<div class="qbar"><div class="wrap"><button class="btn sm" id="ex" aria-label="Leave">✕</button><div class="pb"><i style="width:${Math.round(100*idx/items.length)}%"></i></div><b>${idx+1}/${items.length}</b>${o.instant&&run>=2?`<span class="cchip cmb">🔥 ${run} in a row</span>`:''}${o.timer?`<span class="cchip" id="tm">⏱ ${fmtT(left)}</span>`:''}</div></div>`;
+  const wireExit=()=>{$('#ex').onclick=()=>{if(confirm('Leave this? Your answers so far will not be saved.')){clearInterval(tid);S.inQuiz=false;o.onExit()}}};
   if(o.timer)tid=setInterval(()=>{left--;const t=$('#tm');if(t)t.textContent='⏱ '+fmtT(Math.max(0,left));if(left<=0){if(o.lockOnEnd){clearInterval(tid);lockEnd()}else{toast('Time is up!');done()}}},1000);
   const lockEnd=()=>{window.scrollTo(0,0);app.innerHTML=`<main class="wrap"><div class="panel soon" style="margin-top:40px"><div style="font-size:56px">⏰</div><h2>Time is up!</h2><p><b>The questions are locked.</b></p><p class="hint">Press the button to hand in your paper. Then you can read every question again with the correct answers, to check and learn.</p><div class="actions" style="justify-content:center"><button class="btn primary big" id="hi">⬆ Hand in my paper</button></div></div></main>`;
     $('#hi').onclick=()=>{for(let i=res.length;i<items.length;i++){const it=items[i];res.push(it.k==='st'?{it,s:0,t:stTot(it.q)}:{it,ok:false,pick:-1,skipped:true})}done()}};
@@ -27,7 +29,7 @@ function runQuiz(o){
       let pick=-1,locked=false;const ops=[...app.querySelectorAll('.opt')];
       ops.forEach(b=>b.onclick=()=>{if(locked)return;pick=+b.dataset.k;
         if(o.instant){locked=true;const ok=pick===q.c;ops.forEach((z,k)=>{z.disabled=true;if(k===q.c)z.classList.add('right');else if(k===pick)z.classList.add('wrong')});
-          $('#fb').innerHTML=`<div class="fbk ${ok?'ok':'no'}">${ok?'🎉 Correct! Well done!':'Not quite. The answer is '+'ABCDE'[q.c]+'.'}${q.e?`<div class="rich">${rich(q.e)}</div>`:''}</div>`;beep(ok?'ok':'no');if(ok)touchStreak();$('#nx').disabled=false;$('#nx').onclick=()=>next({it,ok});$('#nx').focus()}
+          $('#fb').innerHTML=`<div class="fbk ${ok?'ok':'no'}">${ok?'🎉 Correct! Well done!':'Not quite. The answer is '+'ABCDE'[q.c]+'.'}${q.e?`<div class="rich">${rich(q.e)}</div>`:''}</div>`;beep(ok?'ok':'no');if(ok)touchStreak();hit(ok);$('#nx').disabled=false;$('#nx').onclick=()=>next({it,ok});$('#nx').focus()}
         else{ops.forEach(z=>z.classList.toggle('sel',z===b));$('#nx').disabled=false;$('#nx').onclick=()=>next({it,ok:pick===q.c,pick})}})}
     else if(it.k==='fib'){
       const parts=q.q.split('___');
@@ -35,7 +37,7 @@ function runQuiz(o){
       const a=$('#a');a.focus();let checked=false;
       const go=()=>{if(!o.instant)return next({it,ok:fibOk(q,a.value),ans:a.value});
         if(checked)return;if(!a.value.trim()){toast('Type your answer first.');return}checked=true;const ok=fibOk(q,a.value);a.disabled=true;
-        $('#fb').innerHTML=`<div class="fbk ${ok?'ok':'no'}">${ok?'🎉 Correct! Well done!':'Not quite. The answer is <b>'+esc(fibShow(q))+'</b>.'}${q.e?`<div class="rich">${rich(q.e)}</div>`:''}</div>`;beep(ok?'ok':'no');if(ok)touchStreak();
+        $('#fb').innerHTML=`<div class="fbk ${ok?'ok':'no'}">${ok?'🎉 Correct! Well done!':'Not quite. The answer is <b>'+esc(fibShow(q))+'</b>.'}${q.e?`<div class="rich">${rich(q.e)}</div>`:''}</div>`;beep(ok?'ok':'no');if(ok)touchStreak();hit(ok);
         $('#ck').classList.add('hide');const nx=$('#nx');nx.classList.remove('hide');nx.onclick=()=>next({it,ok});nx.focus()};
       $('#ck').onclick=go;a.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();checked&&$('#nx')?$('#nx').click():go()}}}
     else{ /* structured, self-marked */
@@ -62,7 +64,7 @@ function runQuiz(o){
 /* ---- mistakes notebook ---- */
 const mkId=(lid,q)=>lid+'|'+normA(q.q).slice(0,120);
 function addMistakes(list){const m=P().mistakes=P().mistakes||[];for(const r of list){if(r.it.k==='st'||r.ok)continue;const q=r.it.q,id=mkId(r.it.lid||'x',q);if(!m.some(x=>x.id===id))m.push({id,k:r.it.k,q})}while(m.length>100)m.shift()}
-function clearMistakes(list){const m=P().mistakes=P().mistakes||[];for(const r of list){if(r.ok){const id=mkId(r.it.lid||'x',r.it.q),i=m.findIndex(x=>x.id===id);if(i>=0)m.splice(i,1)}}}
+function clearMistakes(list){const m=P().mistakes=P().mistakes||[];let n=0;for(const r of list){if(r.ok){const id=mkId(r.it.lid||'x',r.it.q),i=m.findIndex(x=>x.id===id);if(i>=0){m.splice(i,1);n++}}}if(n)P().fx=(P().fx||0)+n;return n}
 const starRow=pct=>pct>=80?'⭐⭐⭐':pct>=50?'⭐⭐☆':pct>=20?'⭐☆☆':'☆☆☆';
 /* ---- lesson test: multiple choice, then fill-in, then structured ---- */
 const shufMcq=q=>{if(q.o.some(t=>/\b(all|none) of the above\b|\bboth\b/i.test(t)))return q;const idx=shuffle(q.o.map((_,i)=>i));return{...q,o:idx.map(i=>q.o[i]),c:idx.indexOf(q.c)}};
@@ -75,12 +77,13 @@ async function lessonTest(L){
   const before=starsTotal();document.querySelectorAll('.toast,.confetti').forEach(e=>e.remove());
   runQuiz({items,instant:true,onExit:()=>L.pages.length?openLesson(L.id,L.pages.length-1):backTo(L),onDone:res=>{
     const cnt=k=>({c:res.filter(r=>r.it.k===k&&r.ok).length,t:res.filter(r=>r.it.k===k).length}),m=cnt('mcq'),f=cnt('fib'),st=res.filter(r=>r.it.k==='st'),ss=st.reduce((a,r)=>a+r.s,0),stt=st.reduce((a,r)=>a+r.t,0);
-    const rc=rec(L.id),b=rc.b=rc.b||{};b.mcq=Math.max(b.mcq||0,m.c);b.fib=Math.max(b.fib||0,f.c);b.st=Math.max(b.st||0,ss);rc.read=true;rc.last=Date.now();if(!rc.at)rc.at=Date.now();
+    const rc=rec(L.id),b=rc.b=rc.b||{};b.mcq=Math.max(b.mcq||0,m.c);b.fib=Math.max(b.fib||0,f.c);b.st=Math.max(b.st||0,ss);rc.read=true;rc.last=Date.now();if(!rc.at)rc.at=Date.now();rc.sid=L.subject;rc.k=isT?'t':'c';
+    {const t0=m.c+f.c+ss,a0=m.t+f.t+st.reduce((a,r)=>a+r.t,0),p0=a0?Math.round(100*t0/a0):0;rc.bp=Math.max(rc.bp||0,p0);if(p0>=50&&!rc.pt)rc.pt=Date.now();saveCombo(L.id,res.best)}
     logRun(isT?'test':'check',L.subject,L.title,res,L.id);addMistakes(res);clearMistakes(res);touchStreak();queueSave();
     const got=m.c+f.c+ss,all=m.t+f.t+stt,pct=all?Math.round(100*got/all):0,gain=starsTotal()-before,idx=S.lessons.filter(l=>l.subject===L.subject&&lvlOf(l)===lvlOf(L)&&(l.topic||'')===(L.topic||'')),at=idx.findIndex(l=>l.id===L.id),nx=idx.slice(at+1).find(l=>l.kind!=='test'),tl=idx.find(l=>l.kind==='test');
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     app.innerHTML=`<header class="hero"><div class="wrap"><h1>${esc(L.emoji)} ${esc(L.title)}</h1><p class="lede">Test finished</p></div></header><main class="wrap"><div class="res"><div class="stars" aria-hidden="true">${starRow(pct)}</div><div class="big">${pct}%</div><p><b>${pct>=80?'Brilliant work!':pct>=50?'Good effort!':'Keep going, you can do it!'}</b>${gain>0?` You earned <b>${gain} new star${gain>1?'s':''}</b> ⭐`:''}</p>
-    <div class="chips" style="justify-content:center">${m.t?`<span class="cchip">Multiple choice ${m.c}/${m.t}</span>`:''}${f.t?`<span class="cchip">Fill-in ${f.c}/${f.t}</span>`:''}${stt?`<span class="cchip">Structured ${ss}/${stt}</span>`:''}</div>
+    ${comboLine(res.best)}${isT?crownResult(pct,rc.bp):''}<div class="chips" style="justify-content:center">${m.t?`<span class="cchip">Multiple choice ${m.c}/${m.t}</span>`:''}${f.t?`<span class="cchip">Fill-in ${f.c}/${f.t}</span>`:''}${stt?`<span class="cchip">Structured ${ss}/${stt}</span>`:''}</div>
     <div class="actions" style="justify-content:center"><button class="btn primary" id="again">Try again 🔁</button>${L.pages.length?'<button class="btn" id="rd">Read again 📖</button>':''}${nx?'<button class="btn good" id="nxl">Next mini-lesson ▶</button>':(tl&&!isT?'<button class="btn good" id="ttl">Take the topic test 🏆</button>':'')}<button class="btn" id="bk">Back to the topic</button></div></div></main>${nav('home')}`;wireNav();
     $('#again').onclick=()=>lessonTest(L);const rdb=$('#rd');if(rdb)rdb.onclick=()=>openLesson(L.id);$('#bk').onclick=()=>backTo(L);const n=$('#nxl');if(n)n.onclick=()=>openLesson(nx.id);const tb=$('#ttl');if(tb)tb.onclick=()=>openLesson(tl.id)}})}
 /* ---- timed subject challenge ---- */
@@ -89,9 +92,9 @@ async function mock(sid){
   if(r.questions.length<5)return toast('Not enough questions yet. Finish a few lessons first!');
   const items=shuffle(r.questions).slice(0,S.settings.mockq).map(q=>({k:q.t,q:q.t==='mcq'?shufMcq(q):q,lid:q.lid})),s=subj(sid);
   if(!confirm(`Subject challenge: ${items.length} questions in ${S.settings.mockt} minutes. Ready?`))return;
-  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>{if(ordered)api('examEnd');examHub()},onDone:res=>{if(ordered)api('examEnd');
+  runQuiz({items,instant:false,timer:S.settings.mockt*60,onExit:()=>subject(sid),onDone:res=>{
     const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),m=(P().mock=P().mock||{}),old=m[sid]||{},before=starsTotal();
-    m[sid]={best:Math.max(old.best||0,c),n,at:Date.now()};logRun('mock',sid,s.title+' challenge',res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
+    m[sid]={best:Math.max(old.best||0,c),n,at:Date.now()};P().xn=(P().xn||0)+1;logRun('mock',sid,s.title+' challenge',res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>!x.ok);
     app.innerHTML=`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}"><div class="wrap"><h1>${s.mas} Challenge done!</h1></div></header><main class="wrap"><div class="res"><div class="stars">${starRow(pct)}</div><div class="big">${c}/${n}</div><p><b>${pct>=80?'Super Star!':pct>=50?'Good job!':'Practise a little more and try again.'}</b>${gain>0?` +${gain} ⭐`:''}</p><p class="hint">${res.length<n?`You answered ${res.length} of ${n}. `:''}Questions you missed were saved in <b>Fix my mistakes</b>.</p><div class="actions" style="justify-content:center"><button class="btn primary" id="a">Try another 🔁</button><button class="btn" id="b">Back</button></div></div>
@@ -109,7 +112,7 @@ async function examPractice(sid,paper,ordered){
   const mins=ordered?(r.minutes||Math.max(5,Math.ceil(r.questions.length*1.5))):S.settings.mockt,items=(ordered?r.questions:shuffle(r.questions).slice(0,Math.max(5,S.settings.mockq))).map(q=>({k:q.t,q:q.t==='mcq'&&!ordered?shufMcq(q):q,lid:q.lid})),s=subj(sid);
   if(!confirm(ordered?`${paper}: ${items.length} questions in ${mins} minutes, in the order of the paper. Ready?`:`Exam practice: ${items.length} questions in ${mins} minutes. Ready?`))return;
   if(ordered)api('examBegin',{subject:sid,level:S.level,paper,minutes:mins});runQuiz({items,instant:false,timer:mins*60,lockOnEnd:!!ordered,onExit:()=>subject(sid),onDone:res=>{
-    const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),before=starsTotal();logRun('exam',sid,s.title+' '+(paper||'exam practice'),res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
+    const c=res.filter(x=>x.ok).length,n=items.length,pct=Math.round(100*c/n),before=starsTotal();P().xn=(P().xn||0)+1;logRun('exam',sid,s.title+' '+(paper||'exam practice'),res);addMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>!x.ok);
     app.innerHTML=`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}"><div class="wrap"><h1>${s.mas} Exam practice done!</h1></div></header><main class="wrap"><div class="res"><div class="stars">${starRow(pct)}</div><div class="big">${c}/${n}</div><p><b>${pct>=80?'Super Star!':pct>=50?'Good job!':'Practise a little more and try again.'}</b>${gain>0?` +${gain} ⭐`:''}</p><p class="hint">Questions you missed were saved in <b>Fix my mistakes</b>.</p><div class="actions" style="justify-content:center"><button class="btn primary" id="a">Try another 🔁</button><button class="btn" id="b">Back</button></div></div>
@@ -138,13 +141,13 @@ async function bank(sid){
     res.forEach(x=>{const full=x.it.k==='st'?x.s>=x.t:x.ok;bankSeen()[qid(x.it.lid,x.it.q)]=full?1:0});
     const mq=res.filter(x=>x.it.k==='mcq'),sq=res.filter(x=>x.it.k==='st'),mc_=mq.filter(x=>x.ok).length,ss=sq.reduce((a,x)=>a+x.s,0),stt=sq.reduce((a,x)=>a+x.t,0);
     const got=mc_+ss,tot=mq.length+stt,pct=tot?Math.round(100*got/tot):0;
-    logRun('bank',sid,subj(sid).title+' question bank',res);addMistakes(res);clearMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
+    saveCombo('bank:'+sid+':'+S.level,res.best);logRun('bank',sid,subj(sid).title+' question bank',res);addMistakes(res);clearMistakes(res);touchStreak();queueSave();const gain=starsTotal()-before;
     const sn=bankSeen(),done=all.filter(q=>sn[qid(q.lid,q)]!==undefined).length,bp=Math.round(100*done/all.length);
     window.scrollTo(0,0);if(pct>=60){confetti();beep('win')}
     const wrong=res.filter(x=>x.it.k==='mcq'&&!x.ok);
     app.innerHTML=`<header class="hero" style="--brand:${s.c1};--brand2:${s.c2}"><div class="wrap"><h1>🎯 Question bank</h1><p class="lede">${s.title} · ${lvlName(S.level)}</p></div></header><main class="wrap"><div class="res"><div class="stars">${starRow(pct)}</div><div class="big">${pct}%</div><p><b>${pct>=80?'Brilliant work!':pct>=50?'Good effort!':'Keep practising, you can do it!'}</b>${gain>0?` +${gain} ⭐`:''}</p>
     <div class="chips" style="justify-content:center">${mq.length?`<span class="cchip">Multiple choice ${mc_}/${mq.length}</span>`:''}${stt?`<span class="cchip">Structured ${ss}/${stt}</span>`:''}</div>
-    <div class="bankp"><div class="bankp-t"><span>Bank practised</span><b>${bp}%</b></div><div class="pbarw"><i style="width:${bp}%"></i></div><small class="hint">${done} of ${all.length} questions. New questions come up first.</small></div>
+    ${comboLine(res.best)}<div class="bankp"><div class="bankp-t"><span>Bank practised</span><b>${bp}%</b></div><div class="pbarw"><i style="width:${bp}%"></i></div><small class="hint">${done} of ${all.length} questions. New questions come up first.</small></div>
     <div class="actions" style="justify-content:center"><button class="btn primary" id="a">Practise 10 more 🔁</button><button class="btn" id="b">Back</button></div></div>
     ${wrong.length?`<div class="panel"><h3>Let's look at what you missed</h3>${wrong.map(x=>`<div class="ucard" style="display:block"><div class="rich">${rtInline(x.it.q.q)}</div><div class="hint">Answer: <b>${rtInline(x.it.q.o[x.it.q.c])}</b></div></div>`).join('')}</div>`:''}</main>${nav('home')}`;wireNav();$('#a').onclick=()=>bank(sid);$('#b').onclick=()=>subject(sid)}})}
 function retryMistakes(){
@@ -173,9 +176,10 @@ function me(){
   app.innerHTML=`<header class="hero"><div class="wrap"><h1>${lv.L[2]} ${esc(S.fullName||S.username)}</h1><p class="lede">${lv.L[1]} · ⭐ ${n} stars · 🔥 ${streakNow()} day streak</p></div></header><main class="wrap"><div class="panel"><h3>My class</h3>${levelPills()}</div><div class="panel"><h3>Pick your Kente colours</h3><div class="themes">${[['kente','🇬🇭','linear-gradient(135deg,#fcd116 0 34%,#ce1126 34% 67%,#006b3f 67%)'],['asante','👑','linear-gradient(135deg,#e9c46a,#7a1020)'],['ewe','🕊️','linear-gradient(135deg,#0b3d91,#00875a 62%,#fcd116)'],['sankofa','🔥','linear-gradient(135deg,#b3122a,#2b1d12)']].map(([t,e,g])=>`<button class="th ${S.theme===t?'on':''}" data-th="${t}" style="background:${g}" aria-label="${t} theme">${e}</button>`).join('')}</div></div>
   <div class="panel"><h3>Sounds</h3><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="snd" style="width:auto" ${S.sound?'checked':''}> Play happy sounds when I answer</label></div>
   <div class="panel"><h3>📴 Use without internet</h3><p class="hint">Lessons you have opened are already saved on this phone. Press the button below while you have internet to save all the lessons for your class. Your answers are kept and sent when the internet comes back.</p><div class="actions"><button class="btn primary" id="offl">⬇ Save lessons for offline use</button></div><div id="offm" class="meta"></div></div>
-  <div class="panel"><h3>Badges</h3><div class="chips">${LEVELS.map(l=>`<span class="cchip ${n>=l[0]?'ok':''}">${l[2]} ${l[1]} · ${l[0]}⭐</span>`).join('')}</div></div>
+  ${goalPanel()}${mePlayPanel()}
+  <div class="panel"><h3>Ranks</h3><div class="chips">${LEVELS.map(l=>`<span class="cchip ${n>=l[0]?'ok':''}">${l[2]} ${l[1]} · ${l[0]}⭐</span>`).join('')}</div></div>
   <div class="actions"><button class="btn danger" id="so">Sign out</button></div><p class="hint">${APP_NAME} ${APP_VERSION}</p></main>${nav('me')}`;wireNav();wireLevel(me);
-  app.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{setTheme(b.dataset.th);queueSave();me()});$('#snd').onchange=e=>{S.sound=e.target.checked;lsSet('bpz_snd',S.sound?'1':'0');beep('ok')};$('#so').onclick=signOut;$('#offl').onclick=saveOffline}
+  app.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{setTheme(b.dataset.th);queueSave();me()});$('#snd').onchange=e=>{S.sound=e.target.checked;lsSet('bpz_snd',S.sound?'1':'0');beep('ok')};$('#so').onclick=signOut;$('#offl').onclick=saveOffline;wireGoal(me);const pb=$('#gob');if(pb)pb.onclick=()=>play()}
 async function saveOffline(){const m=$('#offm'),b=$('#offl');b.disabled=true;const L=(S.lessons||[]).filter(l=>l.status!=='draft'&&l.kind!=='bank');let n=0,imgs=new Set();
   try{for(const f of ['c7','c8','c9','m7','m8','m9'])await fetch('/figs/'+f+'.json').catch(()=>{})}catch(e){}
   for(const l of L){n++;if(n%5===0||n===L.length)m.textContent='Saving lesson '+n+' of '+L.length+'…';const r=await api('lessonGet',{id:l.id});if(!r.ok||r.offline){m.textContent='Stopped. Check your internet and try again.';b.disabled=false;return}
